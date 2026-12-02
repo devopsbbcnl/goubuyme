@@ -618,7 +618,7 @@ export const refresh = catchAsync(async (req: Request, res: Response) => {
   const newAccessToken = generateAccessToken({ userId: user.id, role: activeRole });
   const newRefreshToken = generateRefreshToken({ userId: user.id, role: activeRole });
 
-  await prisma.user.update({ where: { id: user.id }, data: { refreshToken: hashRefreshToken(newRefreshToken) } });
+  await prisma.user.update({ where: { id: user.id }, data: { refreshToken: hashRefreshToken(newRefreshToken), lastActiveAt: new Date() } });
 
   return apiResponse.success(res, 'Token refreshed.', {
     accessToken: newAccessToken,

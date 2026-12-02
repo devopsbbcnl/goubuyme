@@ -3,7 +3,8 @@ import Link from 'next/link';
 import { useState, useEffect, useRef } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
-import { api } from '@/lib/api';
+import { api, batchGet } from '@/lib/api';
+import { usePolling } from '@/hooks/usePolling';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
 const PAGE_TITLES: Record<string, string> = {
@@ -129,14 +130,8 @@ export function TopBar({ pathname, onMenuClick }: { pathname: string; onMenuClic
     setAlertsSeen(latest);
     try { window.localStorage.setItem(ALERTS_SEEN_KEY, latest); } catch { /* storage unavailable */ }
   };
-  useEffect(() => {
-    if (!user || user.role === 'SOCIAL_MEDIA' || user.role === 'STAFF') return;
-    const load = () => api.get<{ data: OrderAlert[] }>('/admin/order-alerts?limit=20')
-      .then(r => setOrderAlerts(r.data ?? [])).catch(() => {});
-    load();
-    const t = setInterval(load, 20_000);
-    return () => clearInterval(t);
-  }, [user]);
+  // Order alerts and SMOIS notes share one request a minute (none while the tab is hidden).
+  const showOrderAlerts = !!user && user.role !== 'SOCIAL_MEDIA' && user.role !== 'STAFF';
 
   // Social media workspace alerts (only for people who have access; a 403 just means none).
   type SmoisNote = { id: string; title: string; body: string; isRead: boolean; createdAt: string; meta: { link?: string } | null };
@@ -148,10 +143,14 @@ export function TopBar({ pathname, onMenuClick }: { pathname: string; onMenuClic
   useEffect(() => {
     if (!user) return;
     fetch('/api/proxy/admin/smois/me').then(r => (r.ok ? r.json() : null)).then(j => { if (j?.data) setEmailAlerts(j.data.emailAlerts !== false); }).catch(() => {});
-    loadSmoisNotes();
-    const t = setInterval(loadSmoisNotes, 60_000);
-    return () => clearInterval(t);
   }, [user]);
+  usePolling(async () => {
+    const paths = ['/admin/smois/notifications'];
+    if (showOrderAlerts) paths.push('/admin/order-alerts?limit=20');
+    const [notes, alerts] = await batchGet(paths);
+    setSmoisNotes(notes?.data ?? null);
+    if (showOrderAlerts && alerts) setOrderAlerts(alerts.data ?? []);
+  }, 60_000, !!user);
   const markSmoisRead = async () => {
     await fetch('/api/proxy/admin/smois/notifications/read', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }).catch(() => {});
     loadSmoisNotes();

@@ -131,6 +131,13 @@ describe('unsubscribe tokens', () => {
 });
 
 describe('automations', () => {
+  it('inactive-user trigger targets customers whose last activity is older than the window', () => {
+    expect(triggerWhere('INACTIVE_USER', 14, NOW)).toEqual({
+      role: 'CUSTOMER', deletedAt: null, isActive: true,
+      lastActiveAt: { lt: daysAgo(14) },
+    });
+  });
+
   it('first-order nudge targets older sign-ups with no live orders', () => {
     expect(triggerWhere('FIRST_ORDER_NUDGE', 3, NOW)).toEqual({
       role: 'CUSTOMER', deletedAt: null, isActive: true,

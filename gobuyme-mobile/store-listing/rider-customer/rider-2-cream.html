@@ -1,0 +1,72 @@
+<!doctype html><html><head><meta charset="utf-8"><title>rider-2-cream</title><style>
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Kaushan+Script&display=swap');
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:581px;height:816px;overflow:hidden}
+body{font-family:'Plus Jakarta Sans',sans-serif;position:relative;-webkit-font-smoothing:antialiased}
+.script{font-family:'Kaushan Script',cursive;color:#FF521B;font-weight:400}
+.o{color:#FF521B}
+.logo{display:flex;align-items:center;gap:9px;font-weight:800;font-size:22px;letter-spacing:-.5px}
+.logo img{width:36px;height:36px;border-radius:7px}
+.pill{font-weight:800;font-size:13px;letter-spacing:.8px;padding:8px 16px;border-radius:999px}
+.badge{position:absolute;border-radius:9999px;background:#FF521B;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;line-height:1}
+.badge small{font-weight:700;font-size:12px;letter-spacing:.6px;text-transform:uppercase}
+.badge b{font-weight:800;letter-spacing:-2px;margin:4px 0}
+.badge em{font-style:normal;font-weight:600;font-size:13px;max-width:110px;line-height:1.15}
+.ic{width:24px;height:24px;flex:none}
+.chk{width:26px;height:26px;border-radius:9999px;background:#FF521B;display:flex;align-items:center;justify-content:center;flex:none}
+.chk svg{width:15px;height:15px}
+h1{font-weight:800;letter-spacing:-2.5px;line-height:.98}
+.foot{position:absolute;left:0;right:0;bottom:0;height:114px;display:flex;align-items:center;gap:20px;padding:0 41px}
+.qr{width:84px;height:84px;background:#fff;border-radius:6px;padding:8px;flex:none}
+.qr img{width:100%;height:100%;display:block}
+.foot .t{flex:1}.foot .t b{display:block;font-weight:700;font-size:18px;letter-spacing:-.3px}
+.foot .t span{font-weight:600;font-size:13.5px}
+.foot .w{text-align:right;font-size:12px;font-weight:500}
+.foot .w b{display:block;font-weight:700;font-size:16px;margin-bottom:3px}
+/* dark */
+.dark{background:linear-gradient(180deg,#0E0E0E,#1c1411 60%,#0E0E0E);color:#fff}
+.dark .photo{position:absolute;left:0;top:0;width:581px;height:358px;border-left:4px solid #FF521B;border-bottom:4px solid #FF521B;border-bottom-left-radius:300px 170px;overflow:hidden}
+.dark .photo img{width:100%;height:100%;object-fit:cover}
+.dark .logo{position:absolute;left:42px;top:40px;background:rgba(20,20,20,.75);padding:8px 14px 8px 10px;border-radius:999px}
+.dark .pill{position:absolute;right:41px;top:42px;background:#FF521B;color:#fff}
+.dark .badge{width:136px;height:136px;right:42px;top:258px;border:4px solid #0E0E0E;box-shadow:0 0 0 2px #FF521B}
+.dark .badge b{font-size:44px}
+.dark .script{position:absolute;left:42px;top:362px;font-size:34px;transform:rotate(-3deg)}
+.dark h1{position:absolute;left:42px;top:422px;font-size:60px}
+.dark p{position:absolute;left:42px;right:42px;top:544px;font-size:18px;line-height:1.45;color:#b8b2ad;font-weight:500}
+.dark .feats{position:absolute;left:42px;right:30px;top:612px;display:flex;justify-content:space-between;font-weight:700;font-size:16px;letter-spacing:-.3px}
+.dark .feats div{display:flex;align-items:center;gap:8px}.dark .feats .ic{color:#FF521B}
+.dark .foot{background:#1A1A1A;border-top:3px solid #FF521B}
+.dark .foot .t span{color:#FF521B}.dark .foot .w{color:#9c9690}.dark .foot .w b{color:#fff}
+/* cream */
+.cream{background:#F7F5F3;color:#161210}
+.cream .logo{position:absolute;left:42px;top:36px}
+.cream .pill{position:absolute;right:41px;top:42px;color:#7a736d;padding:0;font-size:13px}
+.cream .card{position:absolute;left:41px;top:100px;width:236px;height:332px;background:#fff;padding:9px;border-radius:5px;transform:rotate(-3deg);box-shadow:0 14px 30px rgba(0,0,0,.14)}
+.cream .card img{width:100%;height:100%;object-fit:cover;border-radius:3px}
+.cream .badge{width:118px;height:118px;left:318px;top:108px;transform:rotate(-8deg)}
+.cream .badge b{font-size:40px}
+.cream .script{position:absolute;left:316px;top:236px;font-size:28px;line-height:1.05;transform:rotate(-5deg);width:240px}
+.cream .feats{position:absolute;left:318px;top:306px;display:flex;flex-direction:column;gap:17px;font-weight:700;font-size:15.5px;letter-spacing:-.3px}
+.cream .feats div{display:flex;align-items:center;gap:11px}.cream .feats .ic{color:#FF521B}
+.cream h1{position:absolute;left:42px;top:490px;font-size:62px}
+.cream p{position:absolute;left:42px;right:42px;top:620px;font-size:17.5px;line-height:1.45;color:#6a635d;font-weight:500}
+.cream .foot{background:#FF521B;color:#fff}.cream .foot .w b{color:#fff}.cream .foot .w{color:#ffe3d8}
+/* green */
+.green{background:radial-gradient(ellipse at 30% 30%,#17492f,#103a25 60%,#0e3220);color:#fff}
+.green .logo{position:absolute;left:42px;top:36px}
+.green .pill{position:absolute;right:41px;top:36px;border:2px solid #fff}
+.green .circ{position:absolute;right:-90px;top:100px;width:360px;height:360px;border-radius:9999px;border:7px solid #FF521B;overflow:hidden}
+.green .circ img{width:100%;height:100%;object-fit:cover}
+.green .script{position:absolute;left:42px;top:118px;font-size:30px;transform:rotate(-4deg)}
+.green h1{position:absolute;left:42px;top:178px;font-size:60px;color:#F7F5F3}
+.green .tag{display:inline-block;background:#F7F5F3;color:#FF521B;padding:2px 20px 6px 18px;transform:rotate(-2deg);margin-top:6px;margin-left:-6px}
+.green .badge{width:112px;height:112px;left:312px;top:404px;border:4px solid #103a25;box-shadow:0 0 0 2px #FF521B}
+.green .badge b{font-size:34px}.green .badge small{font-size:10.5px}.green .badge em{font-size:11.5px}
+.green p{position:absolute;left:42px;right:42px;top:524px;font-size:18px;line-height:1.45;color:#c6d3cb;font-weight:500}
+.green .list{position:absolute;left:42px;top:578px;display:flex;flex-direction:column;gap:12px;font-weight:700;font-size:17px;letter-spacing:-.3px}
+.green .list div{display:flex;align-items:center;gap:14px}
+.green .foot{background:#F7F5F3;color:#161210}.green .foot .t span{color:#d8420f}.green .foot .w{color:#7a736d}.green .foot .w b{color:#161210}
+</style></head><body class="cream"><div class="logo"><img src="../../assets/icon-512.png">GoBuyMe</div><div class="pill">FOR RIDERS</div><div class="card"><img src="../../../photos/photoErrand.jpg" style="object-position:52% 50%"></div>
+<div class="badge"><small>Keep</small><b>85%</b><em>of delivery fee</em></div><div class="script">Paid out every day.</div>
+<div class="feats"><div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.5C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Choose the jobs you take</div><div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>Live earnings tracker</div><div><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="16" r="3"/><circle cx="18" cy="16" r="3"/><path d="M6 16l4-7h5l3 7M10 9l2 7M9 6h3"/></svg>Live map for every drop</div></div><h1>Your wheels.<br><span class="o">Your hours.</span></h1><p>Delivery riders wanted in Owerri: sign up and start earning on GoBuyMe.</p><div class="foot"><div class="qr"><img src="qr-rider.svg"></div><div class="t"><b>Scan to join today</b><span>gobuyme.shop/riders</span></div><div class="w"><b>0913 358 3018</b>WhatsApp · 7am–10pm</div></div></body></html>

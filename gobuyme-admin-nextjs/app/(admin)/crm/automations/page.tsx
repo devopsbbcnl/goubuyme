@@ -11,7 +11,7 @@ import {
   toContentPayload, useFieldStyle,
 } from '@/components/crm/marketing';
 
-type Trigger = 'WIN_BACK' | 'FIRST_ORDER_NUDGE' | 'VENDOR_INACTIVE';
+type Trigger = 'WIN_BACK' | 'FIRST_ORDER_NUDGE' | 'INACTIVE_USER' | 'VENDOR_INACTIVE';
 
 interface Automation {
   id: string; name: string; trigger: Trigger; days: number; cooldownDays: number; enabled: boolean;
@@ -26,6 +26,7 @@ interface TriggerMeta { label: string; role: 'CUSTOMER' | 'VENDOR' }
 const TRIGGER_DEFAULTS: Record<Trigger, { days: number; name: string; title: string; body: string }> = {
   WIN_BACK: { days: 30, name: 'Win back lapsed customers', title: 'We miss you, {{name}}', body: 'It\'s been a while! Your favourite spots are open. Order today and get your food delivered fast.' },
   FIRST_ORDER_NUDGE: { days: 3, name: 'First order nudge', title: 'Ready for your first order, {{name}}?', body: 'Restaurants, groceries and pharmacy near you, delivered in minutes. Place your first order today.' },
+  INACTIVE_USER: { days: 14, name: 'Inactive for 14 days', title: 'Still hungry, {{name}}?', body: 'It's been a couple of weeks since we saw you. Your favourite restaurants and shops are open and ready to deliver. Open GoBuyMe and treat yourself today.' },
   VENDOR_INACTIVE: { days: 7, name: 'Quiet vendor check-in', title: 'Let\'s get orders coming in, {{name}}', body: 'You haven\'t had orders in a while. Check your store is open, your items are up to date and your prices are current.' },
 };
 

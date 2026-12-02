@@ -5,7 +5,8 @@ import { usePathname } from 'next/navigation';
 import { useState, useEffect } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
-import { api } from '@/lib/api';
+import { batchGet } from '@/lib/api';
+import { usePolling } from '@/hooks/usePolling';
 import { useIsMobile } from '@/hooks/useIsMobile';
 
 
@@ -173,109 +174,78 @@ export function Sidebar({ isOpen = false, onClose }: { isOpen?: boolean; onClose
   const [reduceMotion, setReduceMotion] = useState(false);
   useEffect(() => { setReduceMotion(window.matchMedia('(prefers-reduced-motion: reduce)').matches); }, []);
 
-  // Probe SMOIS access quietly (a 403 just means this person has none) and keep its badges fresh.
-  useEffect(() => {
+  // One batched request per minute (and none while the tab is hidden) refreshes every badge.
+  // A refused call (403) just means this person has no access to that area.
+  const isAdminRole = !!user && user.role !== 'SOCIAL_MEDIA' && user.role !== 'STAFF';
+  usePolling(async () => {
     if (!user) return;
-    let live = true;
-    const get = (p: string) => fetch('/api/proxy/admin/smois' + p).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    const load = async () => {
-      const me = await get('/me');
-      if (!live) return;
-      if (!me?.data) { setSmois(null); return; }
-      setSmois(me.data);
-      const [ap, tk, ib] = await Promise.all([
-        me.data.can.approve ? get('/approvals?view=queue') : null,
-        get('/tasks?view=mine'),
-        me.data.can.handleInbox ? get('/inbox/summary?period=today') : null,
-      ]);
-      if (live) setSmoisCounts({ approvals: ap?.data?.filter((v: { canReview: boolean }) => v.canReview).length ?? 0, tasks: tk?.data?.counts?.overdue ?? 0, inbox: ib?.data?.now?.overdue ?? 0 });
-    };
-    load();
-    const t = setInterval(load, 60_000);
-    window.addEventListener('gbm:pending-counts-updated', load);
-    return () => { live = false; clearInterval(t); window.removeEventListener('gbm:pending-counts-updated', load); };
-  }, [user]);
+    const paths: string[] = ['/admin/smois/me', '/admin/smois/approvals?view=queue', '/admin/smois/tasks?view=mine', '/admin/smois/inbox/summary?period=today'];
+    if (isAdminRole) paths.push('/admin/pwm/me', '/admin/pwm/dashboard');
+    if (user.role !== 'SOCIAL_MEDIA') paths.push('/my-hr/me', '/my-hr/approvals', '/my-hr/approvals/more');
+    if (isAdminRole) paths.push(
+      '/admin/vendors?status=PENDING&limit=200',
+      '/admin/riders?status=PENDING&limit=200',
+      '/admin/error-logs?resolved=false&limit=1',
+      '/admin/crm/tickets/summary',
+      '/admin/crm/tasks?view=mine',
+      '/admin/agents/suggestions?view=pending&limit=1',
+      '/admin/promotions?status=PENDING&limit=1',
+    );
+    const r = await batchGet(paths);
+    let i = 0;
+    const next = () => r[i++] ?? null;
 
-  // Same quiet probe for People & Workforce: a 403 just means this person has no access.
-  useEffect(() => {
-    if (!user || user.role === 'SOCIAL_MEDIA' || user.role === 'STAFF') return;
-    let live = true;
-    const get = (p: string) => fetch('/api/proxy/admin/pwm' + p).then((r) => (r.ok ? r.json() : null)).catch(() => null);
-    const load = async () => {
-      const me = await get('/me');
-      if (!live) return;
-      if (!me?.data) { setPwm(null); return; }
-      setPwm(me.data);
-      const d = await get('/dashboard');
-      if (live && d?.data) setPwmApprovals((d.data.waiting?.statusRequests ?? 0) + (d.data.waiting?.contractApprovals ?? 0) + (d.data.waiting?.payChanges ?? 0));
-    };
-    load();
-    const t = setInterval(load, 60_000);
-    window.addEventListener('gbm:pending-counts-updated', load);
-    return () => { live = false; clearInterval(t); window.removeEventListener('gbm:pending-counts-updated', load); };
-  }, [user]);
-
-  // My HR: shown to anyone whose login is linked to their own employee record.
-  useEffect(() => {
-    if (!user || user.role === 'SOCIAL_MEDIA') return;
-    let live = true;
-    const load = async () => {
-      const j = await fetch('/api/proxy/my-hr/me').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      if (!live) return;
-      if (!j?.data) { setMyHr(null); return; }
-      const a = await fetch('/api/proxy/my-hr/approvals').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      const b = await fetch('/api/proxy/my-hr/approvals/more').then((r) => (r.ok ? r.json() : null)).catch(() => null);
-      const n = (a?.data ? (a.data.leave?.length ?? 0) + (a.data.corrections?.length ?? 0) + (a.data.overtime?.length ?? 0) : 0) + (b?.data ? (b.data.enrolments?.length ?? 0) + (b.data.claims?.length ?? 0) + (b.data.travel?.length ?? 0) : 0);
-      if (live) setMyHr({ openTasks: j.data.openTasks, policiesToAcknowledge: j.data.policiesToAcknowledge, approvals: n });
-    };
-    load();
-    const t = setInterval(load, 120_000);
-    window.addEventListener('gbm:pending-counts-updated', load);
-    return () => { live = false; clearInterval(t); window.removeEventListener('gbm:pending-counts-updated', load); };
-  }, [user]);
-
-  useEffect(() => {
-    if (user?.role === 'SOCIAL_MEDIA' || user?.role === 'STAFF') return; // these staff can't read these admin lists
-    const loadPendingCounts = () => {
-      Promise.allSettled([
-        api.get<{ data: Array<{ approvalStatus: string }> }>('/admin/vendors?status=PENDING&limit=200'),
-        api.get<{ data: Array<{ approvalStatus: string }> }>('/admin/riders?status=PENDING&limit=200'),
-        api.get<{ pagination: { total: number } }>('/admin/error-logs?resolved=false&limit=1'),
-        api.get<{ data: { unassigned: number; mine: number } }>('/admin/crm/tickets/summary'),
-        api.get<{ data: { counts: { mineOverdue: number } } }>('/admin/crm/tasks?view=mine'),
-        api.get<{ pagination: { total: number } }>('/admin/agents/suggestions?view=pending&limit=1'),
-        api.get<{ pagination: { total: number } }>('/admin/promotions?status=PENDING&limit=1'),
-      ]).then(([vRes, rRes, eRes, tRes, kRes, aRes, pRes]) => {
-        setPending({
-          vendors: vRes.status === 'fulfilled'
-            ? vRes.value.data.filter(v => v.approvalStatus === 'PENDING').length
-            : 0,
-          riders: rRes.status === 'fulfilled'
-            ? rRes.value.data.filter(r => r.approvalStatus === 'PENDING').length
-            : 0,
-          errorLogs: eRes.status === 'fulfilled' ? eRes.value.pagination.total : 0,
-          // Work waiting for this admin: their own open tickets plus the unclaimed queue.
-          tickets: tRes.status === 'fulfilled' ? tRes.value.data.unassigned + tRes.value.data.mine : 0,
-          // Only overdue work, so the badge means "act now" rather than "you have a list".
-          tasks: kRes.status === 'fulfilled' ? kRes.value.data.counts.mineOverdue : 0,
-          // Agent suggestions waiting for a person to approve or reject.
-          agents: aRes.status === 'fulfilled' ? aRes.value.pagination.total : 0,
-          // Promo cards waiting for review before they can reach the carousel.
-          promotions: pRes.status === 'fulfilled' ? pRes.value.pagination.total : 0,
-        });
+    // SMOIS
+    const [smMe, smAp, smTk, smIb] = [next(), next(), next(), next()];
+    if (!smMe?.data) setSmois(null);
+    else {
+      setSmois(smMe.data);
+      setSmoisCounts({
+        approvals: smMe.data.can.approve ? (smAp?.data?.filter((v: { canReview: boolean }) => v.canReview).length ?? 0) : 0,
+        tasks: smTk?.data?.counts?.overdue ?? 0,
+        inbox: smMe.data.can.handleInbox ? (smIb?.data?.now?.overdue ?? 0) : 0,
       });
-    };
+    }
 
-    loadPendingCounts();
-    const poll = setInterval(loadPendingCounts, 60_000);
-    // Pages that mutate one of these counts (e.g. resolving an error log) dispatch
-    // this instead of forcing a full page reload just to refresh the sidebar badge.
-    window.addEventListener('gbm:pending-counts-updated', loadPendingCounts);
-    return () => {
-      clearInterval(poll);
-      window.removeEventListener('gbm:pending-counts-updated', loadPendingCounts);
-    };
-  }, [user?.role]);
+    // People & Workforce
+    if (isAdminRole) {
+      const [pwMe, pwDash] = [next(), next()];
+      if (!pwMe?.data) setPwm(null);
+      else {
+        setPwm(pwMe.data);
+        if (pwDash?.data) setPwmApprovals((pwDash.data.waiting?.statusRequests ?? 0) + (pwDash.data.waiting?.contractApprovals ?? 0) + (pwDash.data.waiting?.payChanges ?? 0));
+      }
+    }
+
+    // My HR
+    if (user.role !== 'SOCIAL_MEDIA') {
+      const [j, a, b] = [next(), next(), next()];
+      if (!j?.data) setMyHr(null);
+      else {
+        const n = (a?.data ? (a.data.leave?.length ?? 0) + (a.data.corrections?.length ?? 0) + (a.data.overtime?.length ?? 0) : 0) + (b?.data ? (b.data.enrolments?.length ?? 0) + (b.data.claims?.length ?? 0) + (b.data.travel?.length ?? 0) : 0);
+        setMyHr({ openTasks: j.data.openTasks, policiesToAcknowledge: j.data.policiesToAcknowledge, approvals: n });
+      }
+    }
+
+    // Admin pending counts
+    if (isAdminRole) {
+      const [v, rd, e, t, k, a, p] = [next(), next(), next(), next(), next(), next(), next()];
+      setPending({
+        vendors: v?.data ? v.data.filter((x: { approvalStatus: string }) => x.approvalStatus === 'PENDING').length : 0,
+        riders: rd?.data ? rd.data.filter((x: { approvalStatus: string }) => x.approvalStatus === 'PENDING').length : 0,
+        errorLogs: e?.pagination?.total ?? 0,
+        // Work waiting for this admin: their own open tickets plus the unclaimed queue.
+        tickets: t?.data ? t.data.unassigned + t.data.mine : 0,
+        // Only overdue work, so the badge means "act now" rather than "you have a list".
+        tasks: k?.data?.counts?.mineOverdue ?? 0,
+        // Agent suggestions waiting for a person to approve or reject.
+        agents: a?.pagination?.total ?? 0,
+        // Promo cards waiting for review before they can reach the carousel.
+        promotions: p?.pagination?.total ?? 0,
+      });
+    }
+    // Pages that mutate one of these counts dispatch 'gbm:pending-counts-updated' to refresh the badges.
+  }, 60_000, !!user, 'gbm:pending-counts-updated');
 
   const userRole = user?.role ?? 'SUPPORT_ADMIN';
 

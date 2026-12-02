@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction, RequestHandler } from 'express';
 import jwt from 'jsonwebtoken';
 import { apiResponse } from '../utils/apiResponse';
+import { touchActive } from '../services/activity.service';
 
 export interface AuthRequest extends Request {
   user?: { userId: string; role: string };
@@ -24,6 +25,7 @@ export const verifyToken: RequestHandler = (req, res, next) => {
       role: string;
     };
     (req as AuthRequest).user = decoded;
+    touchActive(decoded.userId);
     next();
   } catch {
     apiResponse.error(res, 'Invalid or expired token.', 401);

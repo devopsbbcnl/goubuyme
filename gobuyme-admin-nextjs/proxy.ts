@@ -25,5 +25,7 @@ export function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|icon.png).*)'],
+  // /api is excluded: those routes authenticate themselves, and running this on every
+  // proxied call would add an edge-function invocation to each one.
+  matcher: ['/((?!api/|_next/static|_next/image|favicon.ico|icon.png).*)'],
 };
