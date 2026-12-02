@@ -20,6 +20,11 @@ export const TRIGGERS: Record<AutomationTrigger, { label: string; role: 'CUSTOME
     role: 'CUSTOMER',
     describe: d => `Customers who signed up at least ${d} days ago and have never ordered`,
   },
+  INACTIVE_USER: {
+    label: 'Re-engage inactive customers',
+    role: 'CUSTOMER',
+    describe: d => `Customers who have not opened the app in the last ${d} days`,
+  },
   VENDOR_INACTIVE: {
     label: 'Re-engage quiet vendors',
     role: 'VENDOR',
@@ -46,6 +51,9 @@ export const triggerWhere = (trigger: AutomationTrigger, days: number, now = new
         createdAt: { lt: since },
         customer: { orders: { none: live } },
       };
+    case 'INACTIVE_USER':
+      // lastActiveAt is null only for accounts not yet seen since tracking began; they are never counted as inactive.
+      return { ...audienceBase('CUSTOMER'), lastActiveAt: { lt: since } };
     case 'VENDOR_INACTIVE':
       return {
         ...audienceBase('VENDOR'),

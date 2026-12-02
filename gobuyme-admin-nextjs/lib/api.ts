@@ -31,6 +31,25 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return json as T;
 }
 
+/**
+ * Several read-only GETs in ONE function request (hosting bills each request). Each result is the
+ * parsed JSON, or null when that call failed or was refused (e.g. 403 = no access).
+ */
+export async function batchGet(paths: string[]): Promise<Array<any | null>> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  try {
+    const res = await fetch('/api/proxy-batch', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ paths }),
+    });
+    if (!res.ok) return paths.map(() => null);
+    const json = await res.json() as { results: Array<{ status: number; data: unknown }> };
+    return json.results.map((r) => (r.status >= 200 && r.status < 300 ? r.data : null));
+  } catch {
+    return paths.map(() => null);
+  }
+}
+
 export const api = {
   get:   <T>(path: string)               => request<T>(path),
   post:  <T>(path: string, body: unknown) => request<T>(path, { method: 'POST',  body: JSON.stringify(body) }),
