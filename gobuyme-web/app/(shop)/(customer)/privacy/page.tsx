@@ -6,8 +6,8 @@ export const metadata: Metadata = {
   description: 'Learn how GoBuyMe collects, uses, and protects your personal data in compliance with the NDPR and NDPA 2023.',
 };
 
-const EFFECTIVE_DATE = 'November 22, 2026';
-const POLICY_VERSION = '2026-11-22'; // keep equal to POLICY_VERSION in backend/src/config/policy.ts
+const EFFECTIVE_DATE = 'December 4, 2026';
+const POLICY_VERSION = '2026-12-04'; // keep equal to POLICY_VERSION in backend/src/config/policy.ts
 const COMPANY = 'Bubble Barrel Commerce Ltd.';
 const EMAIL = 'privacy@gobuyme.shop';
 
@@ -38,6 +38,9 @@ Company details and registration number, and the riders and vehicles you add.
 Technical and usage data
 IP address, device type, app version, and error reports so we can fix faults and keep the service secure. We only record product usage analytics (which screens are used) if you have allowed it, and you can switch that off in Settings.
 
+Advertising measurement cookies (website only)
+If you click "Accept" on our website's cookie notice, we use the Meta Pixel and Google Analytics. They record which pages you visit and actions such as signing up, adding to cart, starting checkout and completing a purchase (with the order value and an order reference), along with your browser, device and IP address. We do not send them your name, email, phone number, address or payment details. If you click "No thanks", they are not loaded. Change your choice any time with "Cookie settings" at the bottom of every page.
+
 Your choices and consents
 When you accepted these terms and which version, and whether you agreed to receive promotions.`,
   },
@@ -49,13 +52,15 @@ Legal obligation: to keep financial and tax records and to answer lawful request
 
 Legitimate interests: to prevent fraud and abuse, keep the service secure, verify vendors and riders before they handle orders and customers' addresses, improve the service, and find new vendors to invite to GoBuyMe. We weigh these interests against your rights, collect only what is needed, and you can object (see section 10).
 
-Consent: for promotional emails and messages, usage analytics, and anything else we ask you about separately. Promotions are off unless you tick the box, and you can withdraw consent at any time without affecting orders.`,
+Consent: for promotional emails and messages, usage analytics, advertising measurement cookies on our website, and anything else we ask you about separately. Promotions are off unless you tick the box, and you can withdraw consent at any time without affecting orders.`,
   },
   {
     title: '4. Promotions and analytics',
     body: `We send order updates and important account notices to everyone, because they are part of the service. We send offers and promotions only if you said yes. Turn them off any time in Settings, or with the unsubscribe link in any email.
 
-Usage analytics are collected only if you allow them. You can change this in Settings.`,
+Usage analytics are collected only if you allow them. You can change this in Settings.
+
+On our website, Meta and Google advertising measurement cookies load only if you accept them in the cookie notice. We use them to see which of our ads bring people to GoBuyMe and lead to sign-ups and orders, and to show our ads to people more likely to find them useful. Change your choice with "Cookie settings" at the bottom of any page.`,
   },
   {
     title: '5. Automated tools and AI',
@@ -69,7 +74,7 @@ Other people on your order
 The vendor sees your name and order, and your phone number while the order is open. The rider sees your name, delivery address and location, and your phone number once they accept the job. You see the rider's first name and live location while they deliver to you. After an order is delivered or cancelled, vendors no longer see your phone number.
 
 Companies that help us run GoBuyMe (processors)
-Hosting and infrastructure: netcup (Germany), Cloudflare and Netlify. Payments: Paystack. SMS: Termii. Email: Resend. Image storage: Cloudinary. Push notifications: Expo (and Apple and Google). Maps and address lookup: MapTiler and OpenStreetMap services. AI assistance: Anthropic. Sign-in: Google and Apple. They may use your data only to provide their service to us, except Paystack, Google and Apple, which also act on their own account under their own privacy policies.
+Hosting and infrastructure: netcup (Germany), Cloudflare and Netlify. Payments: Paystack. SMS: Termii. Email: Resend. Image storage: Cloudinary. Push notifications: Expo (and Apple and Google). Maps and address lookup: MapTiler and OpenStreetMap services. AI assistance: Anthropic. Sign-in: Google and Apple. Advertising measurement on our website, only if you accept it: Meta (Meta Pixel) and Google (Google Analytics). They may use your data only to provide their service to us, except Paystack, Google, Apple and Meta, which also act on their own account under their own privacy policies.
 
 Authorities
 When the law requires it, or to protect people from harm.
@@ -89,7 +94,7 @@ Orders, payments and payouts: 6 years, because tax and accounting law requires i
 
 Identity documents of vendors and riders: while the account is active; rejected documents are deleted after 30 days; all are deleted when the account is deleted.
 
-Delivery chat messages: 90 days. Notifications: 180 days. Technical error reports: 90 days. Usage analytics: about 13 months.
+Delivery chat messages: 90 days. Notifications: 180 days. Technical error reports: 90 days. Usage analytics: about 13 months. Google Analytics data: 14 months. Meta keeps Pixel data under its own retention rules (see Meta's privacy policy).
 
 Backups: encrypted backups, when taken, are kept for no more than 90 days.
 

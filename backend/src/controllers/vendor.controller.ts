@@ -16,6 +16,8 @@ import { notifyUser } from '../services/notification.service';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { nextImagePosition, parseImagePosition } from '../utils/imagePosition';
 import { getPlatformSettings } from '../services/settings.service';
+import { handoverError } from '../services/pickupPin';
+import { getIO } from '../config/socket';
 import { recordOnboardingEvent } from '../services/onboarding.service';
 import { trackServerEvent } from '../services/analytics.service';
 import {
@@ -650,6 +652,7 @@ export const getMyOrders = catchAsync(async (req: AuthRequest, res: Response) =>
       include: {
         customer: { include: { user: { select: { name: true, phone: true } } } },
         items: { select: { name: true, quantity: true } },
+        rider: { select: { user: { select: { name: true } } } },
       },
       orderBy: { createdAt: 'desc' },
       skip: (pageNum - 1) * limitNum,
@@ -673,6 +676,8 @@ export const getMyOrders = catchAsync(async (req: AuthRequest, res: Response) =>
     paymentStatus: o.paymentStatus,
     note: o.note,
     createdAt: o.createdAt,
+    riderName: o.rider?.user.name ?? null,
+    canConfirmPickup: o.status === OrderStatus.READY && !!o.riderId && !!o.pickupPin,
   }));
 
   return apiResponse.paginated(res, 'Orders fetched.', data, {
@@ -693,6 +698,7 @@ export const getMyOrderById = catchAsync(async (req: AuthRequest, res: Response)
     include: {
       customer: { include: { user: { select: { name: true, phone: true } } } },
       items: { select: { id: true, name: true, quantity: true, price: true, selections: true } },
+      rider: { select: { vehicleType: true, plateNumber: true, user: { select: { name: true } } } },
     },
   });
   if (!order) return apiResponse.error(res, 'Order not found.', 404);
@@ -724,6 +730,67 @@ export const getMyOrderById = catchAsync(async (req: AuthRequest, res: Response)
     estimatedTime: order.estimatedTime ?? null,
     cancelReason: order.cancelReason ?? null,
     createdAt: order.createdAt,
+    // Who is coming to collect, so staff can match the person at the counter. Never the pickup code itself.
+    rider: order.rider
+      ? { name: order.rider.user.name, vehicleType: order.rider.vehicleType, plateNumber: order.rider.plateNumber ?? null }
+      : null,
+    canConfirmPickup: order.status === OrderStatus.READY && !!order.riderId && !!order.pickupPin,
+  });
+});
+
+// POST /vendors/me/orders/:orderId/handover  { pickupPin }
+// The vendor enters the code shown in the assigned rider's app before handing the order over.
+// A match moves the order READY → PICKED_UP. Wrong codes are capped by pinAttemptLimiter.
+export const confirmPickupHandover = catchAsync(async (req: AuthRequest, res: Response) => {
+  const vendor = await prisma.vendor.findFirst({ where: actingVendorWhere(req), select: { id: true } });
+  if (!vendor) return apiResponse.error(res, 'Vendor not found.', 404);
+
+  const order = await prisma.order.findFirst({
+    where: { id: req.params.orderId, vendorId: vendor.id, ...vendorVisibleOrders },
+    select: {
+      id: true, orderNumber: true, status: true, riderId: true, pickupPin: true,
+      customer: { select: { userId: true } },
+      rider: { select: { userId: true } },
+    },
+  });
+  if (!order) return apiResponse.error(res, 'Order not found.', 404);
+
+  const problem = handoverError(order, (req.body as { pickupPin?: unknown })?.pickupPin);
+  if (problem) return apiResponse.error(res, problem, 400);
+
+  try {
+    const previous = await transitionOrder(prisma, {
+      orderId: order.id,
+      from: [OrderStatus.READY],
+      to: OrderStatus.PICKED_UP,
+      actor: { type: OrderActorType.VENDOR, id: req.user!.userId },
+      note: 'Pickup code confirmed by vendor',
+      // The code must still belong to the same rider: an admin may have reassigned meanwhile.
+      where: { riderId: order.riderId, pickupPin: order.pickupPin },
+      data: { pickupPin: null },
+    });
+    if (!previous) return apiResponse.error(res, 'This order just changed. Refresh and try again.', 409);
+  } catch (err) {
+    if (err instanceof OrderActionError) return apiResponse.error(res, err.message, err.status);
+    throw err;
+  }
+
+  if (order.rider) {
+    notifyUser(order.rider.userId, {
+      role: 'RIDER',
+      title: 'Pickup confirmed ✅',
+      body: `The vendor handed over order #${order.orderNumber}. Head to the customer.`,
+      type: 'order',
+      data: { orderId: order.id },
+    }).catch(() => {});
+  }
+
+  try {
+    getIO().of('/orders').to(`order:${order.id}`).emit('order:status', { orderId: order.id, status: OrderStatus.PICKED_UP });
+  } catch { /* socket may not be connected */ }
+
+  return apiResponse.success(res, 'Pickup confirmed. The rider can head to the customer.', {
+    orderId: order.id, status: OrderStatus.PICKED_UP,
   });
 });
 

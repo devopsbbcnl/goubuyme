@@ -1,4 +1,5 @@
 import { Response } from 'express';
+import crypto from 'crypto';
 import { sameState } from '../utils/nigeriaStates';
 import prisma from '../config/db';
 import { apiResponse } from '../utils/apiResponse';
@@ -21,12 +22,13 @@ import { PaymentMethod, OrderStatus, PaymentStatus, OrderActorType, OrderEventTy
 
 const generateOrderNumber = () => {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, '');
-  const rand = Math.floor(1000 + Math.random() * 9000);
+  const rand = crypto.randomInt(1000, 10000);
   return `GBM-${date}-${rand}`;
 };
 
 // 4-digit PIN the customer hands to the rider on arrival to confirm delivery.
-const generateDeliveryPin = () => String(Math.floor(1000 + Math.random() * 9000));
+// Drawn from the CSPRNG so it can't be predicted; wrong guesses are capped by pinAttemptLimiter.
+const generateDeliveryPin = () => String(crypto.randomInt(1000, 10000));
 
 export const estimateDeliveryFee = catchAsync(async (req: AuthRequest, res: Response) => {
   const { addressId, vendorId } = req.query as { addressId?: string; vendorId?: string };

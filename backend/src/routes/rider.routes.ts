@@ -19,6 +19,7 @@ import {
 import { verifyToken } from '../middleware/auth.middleware';
 import { requireRole } from '../middleware/role.middleware';
 import { requireMfa } from '../middleware/mfa.middleware';
+import { pinAttemptLimiter } from '../middleware/rateLimiter.middleware';
 
 const router = Router();
 
@@ -31,7 +32,7 @@ router.get('/me/stats',                        ...riderAuth, getRiderDashboardSt
 router.get('/me/available-jobs',               ...riderAuth, getAvailableJobs);
 router.post('/me/accept/:orderId',             ...riderAuth, acceptJob);
 router.get('/me/active',                       ...riderAuth, getActiveDelivery);
-router.patch('/me/orders/:orderId/status',     ...riderAuth, updateDeliveryStatus);
+router.patch('/me/orders/:orderId/status',     ...riderAuth, pinAttemptLimiter, updateDeliveryStatus);
 router.get('/me/deliveries',                   ...riderAuth, getRecentDeliveries);
 router.get('/me/earnings',                     ...riderAuth, getRiderEarnings);
 router.patch('/me/location',                   ...riderAuth, updateLocation);

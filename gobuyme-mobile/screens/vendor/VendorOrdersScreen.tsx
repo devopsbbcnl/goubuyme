@@ -41,6 +41,8 @@ interface Order {
 	commissionTier: 'TIER_1' | 'TIER_2';
 	status: RawStatus;
 	createdAt: string;
+	riderName?: string | null;
+	canConfirmPickup?: boolean;
 }
 
 const STATUS_META: Record<
@@ -460,7 +462,9 @@ export default function VendorOrdersScreen() {
 													<Text
 														style={[styles.awaitingText, { color: '#1A9E5F' }]}
 													>
-														Awaiting Rider
+														{order.canConfirmPickup
+															? `${order.riderName ?? 'Rider'} coming · tap to confirm pickup`
+															: 'Awaiting Rider'}
 													</Text>
 												</View>
 											)}

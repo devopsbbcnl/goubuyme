@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, Animated, Alert, Linking, ScrollView,
 } from 'react-native';
@@ -80,6 +80,33 @@ export default function ActiveDeliveryScreen() {
   const [advancing, setAdvancing] = useState(false);
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
+
+  // Pickup code: the rider shows it at the counter and the vendor enters it to hand the order over.
+  // When the vendor must confirm, the rider can't mark pickup themselves; we poll until they do.
+  const [pickupPin, setPickupPin] = useState<string | null>(null);
+  const [vendorConfirmsPickup, setVendorConfirmsPickup] = useState(false);
+
+  useEffect(() => {
+    if (!orderId || stepIdx !== 0) return;
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await api.get('/riders/me/active');
+        const d = res.data?.data;
+        if (cancelled) return;
+        if (!d || d.orderId !== orderId) return;
+        setPickupPin(d.pickupPin ?? null);
+        setVendorConfirmsPickup(!!d.vendorConfirmsPickup);
+        if (d.status === 'PICKED_UP') bumpStep();
+      } catch { /* keep the last known values */ }
+    };
+    load();
+    const timer = setInterval(load, 5000);
+    return () => { cancelled = true; clearInterval(timer); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [orderId, stepIdx]);
+
+  const waitingForVendor = stepIdx === 0 && vendorConfirmsPickup && !!orderId;
 
   const handleCall = () => {
     if (!customerPhone) return;
@@ -259,6 +286,18 @@ export default function ActiveDeliveryScreen() {
           </View>
         </View>
 
+        {stepIdx === 0 && pickupPin ? (
+          <View style={[styles.card, { backgroundColor: T.primaryTint, borderColor: T.primary }]}>
+            <Text style={[styles.pinLabel, { color: T.primary }]}>PICKUP CODE</Text>
+            <Text style={[styles.pinValue, { color: T.text }]}>{pickupPin.split('').join('  ')}</Text>
+            <Text style={[styles.pinHint, { color: T.textSec }]}>
+              {vendorConfirmsPickup
+                ? 'Show this code to the vendor. They enter it in their app to hand over the order, and this screen moves on by itself.'
+                : 'Show this code to the vendor so they know you are the assigned rider.'}
+            </Text>
+          </View>
+        ) : null}
+
         <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
           <View style={styles.customerHeader}>
             <View style={[styles.customerAvatar, { backgroundColor: T.surface3 }]}>
@@ -301,8 +340,8 @@ export default function ActiveDeliveryScreen() {
       </ScrollView>
 
       <View style={[styles.ctaBar, { paddingBottom: insets.bottom + 16, backgroundColor: T.bg, borderTopColor: T.border }]}>
-        <PrimaryButton onPress={advanceStep} loading={advancing} disabled={advancing}>
-          {step.cta}
+        <PrimaryButton onPress={advanceStep} loading={advancing} disabled={advancing || waitingForVendor}>
+          {waitingForVendor ? 'Waiting for vendor to confirm pickup' : step.cta}
         </PrimaryButton>
       </View>
 
@@ -351,4 +390,7 @@ const styles = StyleSheet.create({
   ctaBar:         { position: 'absolute', bottom: 0, left: 0, right: 0, paddingTop: 12, paddingHorizontal: 20, borderTopWidth: 1 },
   earningsLabel:  { fontSize: 13 },
   earningsVal:    { fontSize: 18, fontWeight: '800' },
+  pinLabel:       { fontSize: 11, fontWeight: '800', letterSpacing: 1 },
+  pinValue:       { fontSize: 34, fontWeight: '800', marginTop: 6, letterSpacing: 4 },
+  pinHint:        { fontSize: 12, lineHeight: 17, marginTop: 6 },
 });

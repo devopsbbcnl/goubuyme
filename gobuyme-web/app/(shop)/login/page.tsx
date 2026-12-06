@@ -150,7 +150,7 @@ function LoginContent() {
 
         <p style={{ textAlign: 'center', marginTop: 24, fontSize: 14, color: 'var(--muted)' }}>
           Don't have an account?{' '}
-          <Link href="/onboarding" style={{ color: 'var(--brand)', fontWeight: 700 }}>Register</Link>
+          <Link href="/register?role=customer" style={{ color: 'var(--brand)', fontWeight: 700 }}>Register</Link>
         </p>
       </div>
     </div>

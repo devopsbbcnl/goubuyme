@@ -7,7 +7,7 @@ export const SITE_NAME = 'GoBuyMe';
 export const DEFAULT_TITLE = 'GoBuyMe — Food, Grocery & Pharmacy Delivery in Owerri, Nigeria';
 
 export const DEFAULT_DESCRIPTION =
-  'Order food, groceries & medicine from local Owerri vendors. Delivered in 25 minutes. Free delivery on your first app order. Expanding across Nigeria soon.';
+  'Order food, groceries & medicine from local Owerri vendors. Delivered in 25 minutes. Track your rider live and pay securely. Expanding across Nigeria soon.';
 
 // Cities where GoBuyMe is actually live today — used for SEO copy, sitemap
 // city pages and areaServed schema. Do NOT add a city here until it has real
@@ -33,7 +33,7 @@ export const HOME_FAQ: FaqEntry[] = [
   },
   {
     q: 'How much does delivery cost on GoBuyMe?',
-    a: 'Delivery starts from ₦500 and is calculated by distance, capped at ₦3,000. New customers get free delivery on their first order through the GoBuyMe app.',
+    a: 'Delivery starts from ₦500 and is calculated by distance, capped at ₦3,000. When we run a promo code (for example free delivery for new customers), it is shown on the site and in the app, and you enter it at checkout.',
   },
   {
     q: 'How do I pay for my order?',

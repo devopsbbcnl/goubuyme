@@ -29,6 +29,21 @@ const invalid = (reason: string): PromoEvaluation => ({
 });
 
 /**
+ * True once the person has had an order that was paid or delivered. Unpaid orders (an abandoned
+ * Paystack checkout, a failed payment) don't count, so they can still use a first-order code.
+ */
+export async function hasCompletedOrder(userId: string): Promise<boolean> {
+  const order = await prisma.order.findFirst({
+    where: {
+      customer: { userId },
+      OR: [{ paymentStatus: 'PAID' }, { status: 'DELIVERED' }],
+    },
+    select: { id: true },
+  });
+  return !!order;
+}
+
+/**
  * Validate a promo code for a customer + cart and compute the discount it would produce.
  * Pure/read-only — the redemption record is written by placeOrder inside the order transaction.
  */
@@ -55,6 +70,10 @@ export async function evaluatePromo(params: {
     where: { offerId_userId: { offerId: offer.id, userId: params.userId } },
   });
   if (alreadyUsed) return invalid('You have already used this promo code.');
+
+  if (offer.firstOrderOnly && (await hasCompletedOrder(params.userId))) {
+    return invalid('This code is for your first order only.');
+  }
 
   const type = deriveType(offer.discount, offer.isPercent);
   let subtotalDiscount = 0;

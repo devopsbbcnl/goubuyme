@@ -1,10 +1,13 @@
 "use client";
 import { motion } from "framer-motion";
+import { useFeaturedOffer } from "@/services/featuredOffer";
+import { trackAdEvent } from "@/services/marketingTags";
 const jollof = "/marketing/sticker-jollof.png";
 const burger = "/marketing/sticker-burger.png";
 const grocery = "/marketing/sticker-grocery.png";
 
 export const Hero = () => {
+  const offer = useFeaturedOffer();
   return (
     <section className="relative overflow-hidden border-b-2 border-ink bg-background">
       {/* dotted bg */}
@@ -28,7 +31,7 @@ export const Hero = () => {
             className="inline-flex items-center gap-2 rounded-full border-2 border-ink bg-accent px-4 py-1.5 font-mono-pop text-xs uppercase tracking-widest shadow-pop-sm"
           >
             <span className="h-2 w-2 animate-pulse rounded-full bg-hot" />
-            Now delivering across major cities in Nigeria
+            Now delivering in Owerri · More cities soon
           </motion.div>
 
           <motion.h1
@@ -60,11 +63,30 @@ export const Hero = () => {
             from your favourite spots — in 25 minutes flat.
           </motion.p>
 
+          {/* The offer an admin featured (admin → Offers & Codes). Nothing shows when none is live. */}
+          {offer && (
+            <motion.a
+              href="/register?role=customer"
+              onClick={() => trackAdEvent("Lead", { content_name: "hero_offer" })}
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.4 }}
+              className="mt-8 flex max-w-xl flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border-2 border-ink bg-accent px-5 py-3 shadow-pop-sm transition-all hover:-translate-y-0.5"
+            >
+              <span className="text-2xl" aria-hidden>🎁</span>
+              <span className="flex-1 font-semibold text-foreground">
+                {offer.title}. Use code <span className="font-display text-primary">{offer.code}</span>
+                {offer.minOrder > 0 && <> on orders over ₦{offer.minOrder.toLocaleString()}</>}.
+              </span>
+              <span className="font-mono-pop text-xs uppercase tracking-widest underline">Sign up →</span>
+            </motion.a>
+          )}
+
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ delay: 0.55, duration: 0.5 }}
-            className="mt-10 flex flex-wrap items-center gap-4"
+            className={`${offer ? "mt-6" : "mt-10"} flex flex-wrap items-center gap-4`}
           >
             <a
               href="/home"
@@ -86,21 +108,17 @@ export const Hero = () => {
             </a>
           </motion.div>
 
-          <motion.div
+          {/* Plain facts about how ordering works; no customer counts until we publish real ones. */}
+          <motion.ul
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             transition={{ delay: 0.8 }}
-            className="mt-10 flex items-center gap-6 font-mono-pop text-xs uppercase tracking-widest text-muted-foreground"
+            className="mt-10 flex flex-wrap items-center gap-x-6 gap-y-2 font-mono-pop text-xs uppercase tracking-widest text-muted-foreground"
           >
-            <div className="flex -space-x-2">
-              {["bg-primary", "bg-hot", "bg-accent", "bg-leaf"].map((c, i) => (
-                <div key={i} className={`h-8 w-8 rounded-full border-2 border-ink ${c}`} />
-              ))}
-            </div>
-            <div>
-              <span className="font-display text-lg text-foreground">120k+</span> happy bellies this month
-            </div>
-          </motion.div>
+            <li>✓ Local Owerri vendors</li>
+            <li>✓ Live rider tracking</li>
+            <li>✓ Secure payment by Paystack</li>
+          </motion.ul>
         </div>
 
         {/* Sticker collage */}

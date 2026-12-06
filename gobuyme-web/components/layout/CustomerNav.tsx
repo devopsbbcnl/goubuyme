@@ -10,6 +10,7 @@ import api from '@/services/api';
 import { useCart } from '@/context/CartContext';
 import { useStateFilter } from '@/context/StateContext';
 import { NIGERIA_STATES } from '@/lib/nigeriaStates';
+import { useFeaturedOffer, offerLine } from '@/services/featuredOffer';
 
 const VENDOR_TYPES = [
   { label: 'All', icon: '☰', slug: '' },
@@ -118,9 +119,13 @@ export function CustomerNav({ showPromoBar = true, promoText }: Props) {
   const cityRef = useRef<HTMLDivElement>(null);
   const closeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // The first line is the offer an admin featured (admin → Offers & Codes), so the bar never
+  // advertises a code that doesn't work.
+  const featuredOffer = useFeaturedOffer();
+  const offerText = promoText ?? (featuredOffer ? `🎉 ${offerLine(featuredOffer)}` : null);
   const PROMOS = [
-    promoText ?? '🎉 Free delivery on your first order! Use code FIRST',
-    '⚡ Order in 25 minutes or less — Guaranteed!',
+    ...(offerText ? [offerText] : []),
+    '⚡ Fast local delivery with live rider tracking',
     '🛒 Local vendors in Owerri — Fresh, Fast, Affordable',
   ];
 
@@ -135,7 +140,8 @@ export function CustomerNav({ showPromoBar = true, promoText }: Props) {
   }, [totalCount]);
 
   useEffect(() => {
-    const id = setInterval(() => setPromoIdx(i => (i + 1) % PROMOS.length), 4000);
+    // Unbounded counter; the render takes it modulo the current list, which can grow once the offer loads.
+    const id = setInterval(() => setPromoIdx(i => i + 1), 4000);
     return () => clearInterval(id);
   }, []);
 
@@ -255,7 +261,7 @@ export function CustomerNav({ showPromoBar = true, promoText }: Props) {
             <div className="row gap8" style={{ flex: 1 }}>
               <span className="promo-badge">OFFER</span>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {PROMOS[promoIdx]}
+                {PROMOS[promoIdx % PROMOS.length]}
               </span>
             </div>
             <button className="icon-btn" style={{ color: '#fff', opacity: .7, width: 28, height: 28, flexShrink: 0 }} onClick={() => setShowPromo(false)}>✕</button>
@@ -385,7 +391,7 @@ export function CustomerNav({ showPromoBar = true, promoText }: Props) {
                   {totalCount > 0 && <span className={`cart-badge${bump ? ' bump' : ''}`}>{totalCount}</span>}
                 </Link>
                 <Link href="/login" className="btn btn-ghost btn-sm nav-sign-in">Sign in</Link>
-                <Link href="/onboarding" className="btn btn-primary btn-sm nav-register">Register</Link>
+                <Link href="/register?role=customer" className="btn btn-primary btn-sm nav-register">Register</Link>
               </>
             )}
           </div>
@@ -464,7 +470,7 @@ export function CustomerNav({ showPromoBar = true, promoText }: Props) {
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><polyline points="10 17 15 12 10 7"/><line x1="15" y1="12" x2="3" y2="12"/></svg>
                 Sign In
               </Link>
-              <Link href="/onboarding" className="c-mob-item brand" onClick={() => setMobileMenuOpen(false)}>
+              <Link href="/register?role=customer" className="c-mob-item brand" onClick={() => setMobileMenuOpen(false)}>
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
                 Register
               </Link>

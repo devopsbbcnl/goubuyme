@@ -9,6 +9,24 @@ import { Ionicons } from '@expo/vector-icons';
 import { shadows } from '@/theme';
 import api from '@/services/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Location from 'expo-location';
+
+// Current position for nearest-first sorting. Never blocks the list: if permission is missing
+// or no fix comes quickly, the backend falls back to the rider's last saved position.
+async function currentPosition(): Promise<{ lat: number; lng: number } | null> {
+  try {
+    const { status } = await Location.getForegroundPermissionsAsync();
+    if (status !== 'granted') return null;
+    const recent = await Location.getLastKnownPositionAsync({ maxAge: 60_000 });
+    const pos = recent ?? await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+      new Promise<null>(resolve => setTimeout(() => resolve(null), 4000)),
+    ]);
+    return pos ? { lat: pos.coords.latitude, lng: pos.coords.longitude } : null;
+  } catch {
+    return null;
+  }
+}
 
 interface Job {
   orderId: string;
@@ -25,6 +43,9 @@ interface Job {
   fee: number;
   distanceKm: number | null;
   eta: string | null;
+  // Boosted to the top because it has waited for a rider past the admin threshold.
+  waiting?: boolean;
+  waitingMinutes?: number;
 }
 
 interface ActiveDelivery {
@@ -53,8 +74,9 @@ export default function AvailableOrdersScreen() {
 
   const fetchJobs = useCallback(async () => {
     try {
+      const pos = await currentPosition();
       const [jobsRes, activeRes] = await Promise.all([
-        api.get('/riders/me/available-jobs'),
+        api.get('/riders/me/available-jobs', { params: pos ? { lat: pos.lat, lng: pos.lng } : undefined }),
         api.get('/riders/me/active'),
       ]);
       setJobs(jobsRes.data.data ?? []);
@@ -190,6 +212,14 @@ export default function AvailableOrdersScreen() {
                 <View style={styles.stripInfo}>
                   <Text style={styles.stripVendor}>{job.vendor}</Text>
                   <Text style={styles.stripItems}>{job.itemCount} item{job.itemCount !== 1 ? 's' : ''}</Text>
+                  {job.waiting && (
+                    <View style={styles.waitingPill}>
+                      <Ionicons name="time-outline" size={11} color="#fff" />
+                      <Text style={styles.waitingText}>
+                        Waiting{job.waitingMinutes != null ? ` ${job.waitingMinutes} min` : ''}
+                      </Text>
+                    </View>
+                  )}
                 </View>
                 <View style={[styles.feePill, { backgroundColor: T.primary }]}>
                   <Text style={styles.feePillText}>₦{Math.round(job.fee).toLocaleString()}</Text>
@@ -277,6 +307,8 @@ const styles = StyleSheet.create({
   stripInfo:     { position: 'absolute', top: 12, left: 14 },
   stripVendor:   { fontSize: 14, fontWeight: '800', color: '#fff' },
   stripItems:    { fontSize: 11, color: 'rgba(255,255,255,0.7)', marginTop: 1 },
+  waitingPill:   { flexDirection: 'row', alignItems: 'center', gap: 3, alignSelf: 'flex-start', marginTop: 5, backgroundColor: '#D97706', borderRadius: 999, paddingVertical: 2, paddingHorizontal: 7 },
+  waitingText:   { fontSize: 10, fontWeight: '800', color: '#fff' },
   feePill:       { position: 'absolute', top: 12, right: 14, borderRadius: 4, paddingVertical: 4, paddingHorizontal: 10 },
   feePillText:   { fontSize: 12, fontWeight: '800', color: '#fff' },
   routeRow:      { flexDirection: 'row', gap: 10, alignItems: 'flex-start', marginBottom: 12 },

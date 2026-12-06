@@ -18,15 +18,22 @@ interface Props {
 	onConfirm: (pin: string) => void;
 	loading?: boolean;
 	error?: string | null;
+	title?: string;
+	subtitle?: string;
+	confirmLabel?: string;
 }
 
-// Rider enters the 4-digit PIN the customer reads out to confirm the order was received.
+// 4-digit code entry. Default copy: the rider enters the PIN the customer reads out to confirm
+// the order was received. The vendor reuses it for the rider's pickup code.
 export default function DeliveryPinModal({
 	visible,
 	onCancel,
 	onConfirm,
 	loading,
 	error,
+	title = 'Delivery PIN',
+	subtitle = 'Ask the customer for their 4-digit delivery PIN and enter it to confirm the handover.',
+	confirmLabel = 'Confirm Delivery',
 }: Props) {
 	const { theme: T } = useTheme();
 	const [pin, setPin] = useState('');
@@ -68,11 +75,8 @@ export default function DeliveryPinModal({
 						</TouchableOpacity>
 					</View>
 
-					<Text style={[styles.title, { color: T.text }]}>Delivery PIN</Text>
-					<Text style={[styles.subtitle, { color: T.textSec }]}>
-						Ask the customer for their 4-digit delivery PIN and enter it to
-						confirm the handover.
-					</Text>
+					<Text style={[styles.title, { color: T.text }]}>{title}</Text>
+					<Text style={[styles.subtitle, { color: T.textSec }]}>{subtitle}</Text>
 
 					<TextInput
 						ref={inputRef}
@@ -113,7 +117,7 @@ export default function DeliveryPinModal({
 						{loading ? (
 							<ActivityIndicator color="#fff" size="small" />
 						) : (
-							<Text style={styles.confirmBtnText}>Confirm Delivery</Text>
+							<Text style={styles.confirmBtnText}>{confirmLabel}</Text>
 						)}
 					</TouchableOpacity>
 				</ScrollView>

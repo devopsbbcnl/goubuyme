@@ -206,7 +206,7 @@ export function HomeClient() {
             <div style={{ color: '#fff' }}>
               <p style={{ fontSize: 13, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.8px', opacity: .8, marginBottom: 8 }}>Mobile App</p>
               <h2 style={{ fontSize: 28, fontWeight: 800, marginBottom: 10, lineHeight: 1.2 }}>Order faster with our app</h2>
-              <p style={{ fontSize: 15, opacity: .9, maxWidth: 380, lineHeight: 1.6, marginBottom: 0 }}>Track your delivery in real-time, save addresses, and get exclusive app-only deals. Download now and get free delivery on your first order.</p>
+              <p style={{ fontSize: 15, opacity: .9, maxWidth: 380, lineHeight: 1.6, marginBottom: 0 }}>Track your delivery in real time, save your addresses, and get order updates as push notifications.</p>
             </div>
             <a href="/downloads" style={{ display: 'inline-flex', alignItems: 'center', gap: 10, background: 'rgba(255,255,255,0.15)', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)', border: '1px solid rgba(255,255,255,0.35)', color: '#fff', fontWeight: 700, fontSize: 15, padding: '14px 28px', borderRadius: 4, textDecoration: 'none', flexShrink: 0, boxShadow: '0 4px 16px rgba(0,0,0,.15)', transition: 'transform .15s, box-shadow .15s' }}
               onMouseEnter={e => { (e.currentTarget as HTMLElement).style.transform = 'translateY(-2px)'; (e.currentTarget as HTMLElement).style.boxShadow = '0 8px 24px rgba(0,0,0,.2)'; }}

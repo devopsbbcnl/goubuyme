@@ -8,6 +8,7 @@ import { useCart } from '@/context/CartContext';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/api';
 import { track } from '@/services/analytics';
+import { trackAdEvent, rememberPendingPurchase } from '@/services/marketingTags';
 import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
 
 interface Address { id: string; label: string; street: string; city: string; }
@@ -399,6 +400,7 @@ function CheckoutContent() {
       subtotal: totalAmount,
       itemCount: items.reduce((s, i) => s + i.qty, 0),
     });
+    trackAdEvent('InitiateCheckout', { value: totalAmount, currency: 'NGN', num_items: items.reduce((s, i) => s + i.qty, 0) });
   }, [vendorId, items, totalAmount]);
   const [deliveryFee, setDeliveryFee] = useState<number | null>(null);
   const [originalDeliveryFee, setOriginalDeliveryFee] = useState<number | null>(null);
@@ -488,6 +490,7 @@ function CheckoutContent() {
       // Store credit fully covered the order — nothing left for Paystack to collect, so the
       // backend already marked it PAID/CONFIRMED at creation. Skip straight to the order page.
       if (amountToCharge <= 0) {
+        if (orderId) trackAdEvent('Purchase', { value: grandTotal, currency: 'NGN' }, orderId);
         if (creditApplied > 0) toast(`₦${creditApplied.toLocaleString()} in store credit covered this order 🎉`, 'success');
         router.push(`/orders/${orderId}`);
         return;
@@ -499,6 +502,7 @@ function CheckoutContent() {
       const { data: payData } = await api.post('/payments/initialize', { orderId });
       const authUrl = payData.data?.authorizationUrl;
       if (!authUrl) throw new Error('No payment link returned.');
+      if (orderId) rememberPendingPurchase(orderId, amountToCharge);
       window.location.href = authUrl;
     } catch (e: any) {
       toast(e?.response?.data?.message ?? 'Failed to place order.', 'error');

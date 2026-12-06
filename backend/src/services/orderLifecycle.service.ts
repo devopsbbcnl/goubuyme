@@ -6,6 +6,7 @@ import { notifyUser } from './notification.service';
 import { haversineDistance } from './distance.service';
 import { RIDER_APPROVAL_SELECT, effectiveRiderApproval } from './fleet.service';
 import { vendorOrderContacts } from './vendorRecipients';
+import { newPickupPin } from './pickupPin';
 import {
   ACTIVE_DELIVERY_STATUSES,
   ADMIN_CANCELLABLE,
@@ -318,7 +319,7 @@ export async function assignRider(orderId: string, riderId: string, actor: Order
 
     const res = await tx.order.updateMany({
       where: { id: orderId, status: OrderStatus.READY, riderId: order.riderId },
-      data: { riderId, riderAssignedAt: new Date() },
+      data: { riderId, riderAssignedAt: new Date(), pickupPin: newPickupPin() },
     });
     if (res.count === 0) throw new OrderActionError('This order just changed. Refresh and try again.');
 
@@ -379,7 +380,7 @@ export async function unassignRider(orderId: string, actor: OrderActor, note?: s
 
     const res = await tx.order.updateMany({
       where: { id: orderId, status: OrderStatus.READY, riderId: current.riderId },
-      data: { riderId: null, riderAssignedAt: null },
+      data: { riderId: null, riderAssignedAt: null, pickupPin: null },
     });
     if (res.count === 0) throw new OrderActionError('This order just changed. Refresh and try again.');
 

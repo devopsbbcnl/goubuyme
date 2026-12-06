@@ -121,6 +121,7 @@ export const updateAdminSettings = catchAsync(async (req: AuthRequest, res: Resp
     | 'maxDeliveryRadiusKm'
     | 'cancellationWindowMinutes'
     | 'customerCancellationWindowMinutes'
+    | 'riderPoolWaitBoostMinutes'
     | 'tier1CommissionPercent'
     | 'tier2CommissionPercent';
 
@@ -131,6 +132,7 @@ export const updateAdminSettings = catchAsync(async (req: AuthRequest, res: Resp
     ['maxDeliveryRadiusKm', 'Max delivery radius', 1, 500],
     ['cancellationWindowMinutes', 'Cancellation window', 0, 240],
     ['customerCancellationWindowMinutes', 'Customer cancellation window', 0, 240],
+    ['riderPoolWaitBoostMinutes', 'Job pool wait boost', 0, 240],
     ['tier1CommissionPercent', 'Tier 1 commission percent', 0, 50],
     ['tier2CommissionPercent', 'Tier 2 commission percent', 0, 50],
   ];
@@ -141,7 +143,7 @@ export const updateAdminSettings = catchAsync(async (req: AuthRequest, res: Resp
     if (value === null || value < min || value > max) {
       return apiResponse.error(res, `${label} must be between ${min} and ${max}.`, 400);
     }
-    if (key === 'cancellationWindowMinutes' || key === 'customerCancellationWindowMinutes') {
+    if (key === 'cancellationWindowMinutes' || key === 'customerCancellationWindowMinutes' || key === 'riderPoolWaitBoostMinutes') {
       patch[key] = Math.round(value);
     } else {
       patch[key] = value;
@@ -150,6 +152,11 @@ export const updateAdminSettings = catchAsync(async (req: AuthRequest, res: Resp
 
   if ('maintenanceMode' in body) {
     patch.maintenanceMode = Boolean(body.maintenanceMode);
+  }
+
+  // Turn on only once riders and vendors have an app version that shows and accepts the pickup code.
+  if ('requirePickupPin' in body) {
+    patch.requirePickupPin = Boolean(body.requirePickupPin);
   }
 
   // App version gate. Below `min` the app is blocked until updated; below `latest` it only asks.

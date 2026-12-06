@@ -145,6 +145,23 @@ export const uploadLimiter = rateLimit({
   handler: rateLimitHandler('Too many uploads. Please wait a few minutes and try again.'),
 });
 
+/**
+ * Delivery status changes: a 4-digit delivery PIN has only 9,000 values, so cap failed
+ * attempts per rider. Only failed responses count (skipSuccessfulRequests), so normal
+ * pickups and deliveries are never throttled.
+ */
+export const pinAttemptLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  store: sharedStore('rl:pin:'),
+  skip: skipOutsideProduction,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => (req as unknown as { user?: { userId?: string } }).user?.userId ?? req.ip ?? 'unknown',
+  handler: rateLimitHandler('Too many incorrect delivery PIN attempts. Please wait 15 minutes or contact support.'),
+});
+
 export const locationLimiter = rateLimit({
   windowMs: 60 * 60 * 1000,
   max: 360,

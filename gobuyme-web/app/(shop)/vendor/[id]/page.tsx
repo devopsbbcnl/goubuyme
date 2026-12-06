@@ -9,6 +9,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import api from '@/services/api';
 import { track } from '@/services/analytics';
+import { trackAdEvent } from '@/services/marketingTags';
 import { PhoneVerifiedBadge } from '@/components/ui/PhoneVerification';
 import { DEFAULT_TERMINOLOGY, VendorTerminology } from '@/lib/vendorTerminology';
 
@@ -136,6 +137,7 @@ export default function VendorDetailPage() {
         isOpen: !!vRes.data.data?.isOpen,
         menuItemCount: (mRes.data.data ?? []).length,
       });
+      trackAdEvent('ViewContent', { content_ids: [vRes.data.data?.id ?? String(id)], content_type: 'product_group', content_category: vRes.data.data?.category ?? undefined });
     }).catch(() => {}).finally(() => setLoading(false));
   }, [id]);
 

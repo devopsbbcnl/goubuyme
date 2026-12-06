@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/api';
+import { trackAdEvent } from '@/services/marketingTags';
 
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
 
@@ -48,6 +49,8 @@ export default function GoogleSignInButton({ next = '/', label = 'continue_with'
         ...(declared ? { confirmedAdult: true, acceptedTerms: true } : {}),
       });
       setPendingToken(null);
+      // `declared` is only sent on the "create account" step, so this counts new sign-ups, not sign-ins.
+      if (declared) trackAdEvent('CompleteRegistration', { method: 'google', content_name: 'customer' });
       const d = data.data;
       login({
         id: d.user.id, name: d.user.name, email: d.user.email,

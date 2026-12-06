@@ -3,7 +3,7 @@
  * Change it whenever either document changes in a way people should be told about; each account stores
  * the version it accepted (`User.policyVersion`), so we can prove what was agreed and ask again later.
  */
-export const POLICY_VERSION = '2026-11-22';
+export const POLICY_VERSION = '2026-12-04';
 
 export type ConsentSource = 'register' | 'google' | 'apple' | 'settings' | 'unsubscribe-link' | 'admin';
 
