@@ -17,7 +17,9 @@ function LoginContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const toast = useToast();
-  const next = searchParams.get('next') ?? '/home';
+  // Same-site paths only, so a link can't bounce someone to another site after sign-in.
+  const rawNext = searchParams.get('next') ?? '';
+  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/home';
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -76,7 +78,7 @@ function LoginContent() {
         // Unverified account: the backend just emailed a fresh code, so go enter it.
         toast('Verify your email to continue. We sent you a new code.', 'success');
         router.replace(
-          `/verify-otp?userId=${encodeURIComponent(pending.userId)}&email=${encodeURIComponent(pending.email ?? email)}&role=${encodeURIComponent(pending.role ?? 'customer')}`,
+          `/verify-otp?userId=${encodeURIComponent(pending.userId)}&email=${encodeURIComponent(pending.email ?? email)}&role=${encodeURIComponent(pending.role ?? 'customer')}&next=${encodeURIComponent(next)}`,
         );
         return;
       }
@@ -150,7 +152,7 @@ function LoginContent() {
 
         <p style={{ textAlign: 'center', marginTop: 24, fontSize: 14, color: 'var(--muted)' }}>
           Don't have an account?{' '}
-          <Link href="/register?role=customer" style={{ color: 'var(--brand)', fontWeight: 700 }}>Register</Link>
+          <Link href={`/register?role=customer&next=${encodeURIComponent(next)}`} style={{ color: 'var(--brand)', fontWeight: 700 }}>Register</Link>
         </p>
       </div>
     </div>

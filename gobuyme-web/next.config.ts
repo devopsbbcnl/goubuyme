@@ -36,11 +36,13 @@ const isDev = process.env.NODE_ENV !== 'production';
 // trace reconstruction; production React bundles never call eval().
 const csp = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://accounts.google.com`,
+  // Meta Pixel + GA4 (services/marketingTags.ts) load only after cookie consent, but the
+  // CSP must still allow their script, beacon-image and fetch hosts or they record nothing.
+  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''} https://accounts.google.com https://connect.facebook.net https://www.googletagmanager.com`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://accounts.google.com",
-  `img-src 'self' data: ${mediaOrigin} ${r2Hosts} https://res.cloudinary.com https://images.pexels.com https://ui-avatars.com https://picsum.photos`,
+  `img-src 'self' data: ${mediaOrigin} ${r2Hosts} https://res.cloudinary.com https://images.pexels.com https://ui-avatars.com https://picsum.photos https://www.facebook.com https://www.google-analytics.com https://www.googletagmanager.com`,
   "font-src 'self' data: https://fonts.gstatic.com",
-  `connect-src 'self' ${apiOrigin} ${apiWsOrigin} https://accounts.google.com ${r2Hosts} https://www.google-analytics.com https://tiles.openfreemap.org`,
+  `connect-src 'self' ${apiOrigin} ${apiWsOrigin} https://accounts.google.com ${r2Hosts} https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://www.facebook.com https://connect.facebook.net https://tiles.openfreemap.org`,
   "frame-src 'self' https://accounts.google.com",
   // MapLibre GL parses vector tiles off the main thread via a Worker constructed
   // from a Blob URL — 'self' alone doesn't cover blob: workers.

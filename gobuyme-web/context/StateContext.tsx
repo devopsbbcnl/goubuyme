@@ -109,9 +109,18 @@ export function StateProvider({ children }: { children: ReactNode }) {
     detect();
   }, [detect]);
 
+  // The geolocation timeout only starts once permission is given, so a visitor who ignores
+  // the prompt (common in Facebook/Instagram in-app browsers, where ad clicks land) would
+  // otherwise wait forever. After a short wait, show vendors anyway; a later fix still applies.
+  const [waitedEnough, setWaitedEnough] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaitedEnough(true), 3000);
+    return () => clearTimeout(t);
+  }, []);
+
   const selectedState = manualState ?? detectedState;
-  // Wait for a fix only when there is nothing cached or chosen to go on.
-  const stateReady = loaded && (selectedState !== null || locationStatus !== 'detecting');
+  // Wait for a fix only when there is nothing cached or chosen to go on, and not for long.
+  const stateReady = loaded && (selectedState !== null || locationStatus !== 'detecting' || waitedEnough);
 
   return (
     <Ctx.Provider
