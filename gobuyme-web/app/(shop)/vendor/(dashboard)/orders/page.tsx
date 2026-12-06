@@ -23,6 +23,9 @@ interface OrderSummary {
   items: string[];           // e.g. ["Jollof Rice x2", "Chicken x1"]
   note?: string;
   createdAt: string;
+  riderName?: string | null;
+  // True once a rider is assigned to a READY order: the vendor can confirm pickup with their code.
+  canConfirmPickup?: boolean;
 }
 
 interface OrderDetailItem {
@@ -39,6 +42,7 @@ interface OrderDetail extends Omit<OrderSummary, 'items'> {
   deliveryAddress?: string;
   cancelReason?: string;
   items: string[] | OrderDetailItem[];
+  rider?: { name: string; vehicleType: string; plateNumber: string | null } | null;
 }
 
 // ── Constants ──────────────────────────────────────────────────────────────────
@@ -99,6 +103,8 @@ export default function VendorOrdersPage() {
   const [enriching, setEnriching] = useState(false);   // background detail fetch
   const [cancelReason, setCancelReason] = useState('');
   const [showRejectInput, setShowRejectInput] = useState(false);
+  const [pickupCode, setPickupCode] = useState('');
+  const [pickupError, setPickupError] = useState<string | null>(null);
 
   const [newOrderAlert, setNewOrderAlert] = useState<{ orderNumber: string } | null>(null);
   const socketRef = useRef<Socket | null>(null);
@@ -139,6 +145,8 @@ export default function VendorOrdersPage() {
     setSelected(order as OrderDetail);
     setShowRejectInput(false);
     setCancelReason('');
+    setPickupCode('');
+    setPickupError(null);
 
     setEnriching(true);
     api.get(`/vendors/me/orders/${order.id}`)
@@ -177,6 +185,24 @@ export default function VendorOrdersPage() {
       setCancelReason('');
     } catch (err: any) {
       toast(err?.response?.data?.message ?? 'Update failed', 'error');
+    } finally {
+      setUpdating(null);
+    }
+  };
+
+  // The vendor enters the code shown in the assigned rider's app before handing the order over.
+  const confirmPickup = async (orderId: string) => {
+    if (pickupCode.length !== 4) return;
+    setUpdating(orderId);
+    setPickupError(null);
+    try {
+      await api.post(`/vendors/me/orders/${orderId}/handover`, { pickupPin: pickupCode });
+      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, status: 'PICKED_UP', canConfirmPickup: false } : o));
+      setSelected(prev => prev ? { ...prev, status: 'PICKED_UP', canConfirmPickup: false } : null);
+      setPickupCode('');
+      toast('Pickup confirmed. The rider is on the way.', 'success');
+    } catch (err: any) {
+      setPickupError(err?.response?.data?.message ?? 'Could not confirm pickup. Try again.');
     } finally {
       setUpdating(null);
     }
@@ -258,6 +284,12 @@ export default function VendorOrdersPage() {
                 {Array.isArray(o.items) ? o.items.join(' · ') : ''}
               </div>
 
+              {o.canConfirmPickup && (
+                <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--brand)', marginTop: 8 }}>
+                  🏍️ {o.riderName ?? 'Rider'} is coming. Open the order to confirm pickup with their code.
+                </div>
+              )}
+
               {/* quick-action buttons — stop propagation so they don't open modal */}
               {(ADVANCE_ACTION[o.status] || o.status === 'PENDING' || o.status === 'CONFIRMED') && (
                 <div style={{ display: 'flex', gap: 8 }} onClick={e => e.stopPropagation()}>
@@ -321,6 +353,52 @@ export default function VendorOrdersPage() {
                   <div style={{ fontSize: 13, marginTop: 6 }}>📍 {(selected as OrderDetail).deliveryAddress}</div>
                 )}
               </div>
+
+              {/* rider collecting the order */}
+              {selected.status === 'READY' && (
+                <div style={{ background: 'var(--surface2)', borderRadius: 4, padding: '12px 14px' }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '.4px', color: 'var(--muted)', marginBottom: 6 }}>Rider</div>
+                  {(selected as OrderDetail).rider ? (
+                    <>
+                      <div style={{ fontWeight: 700, fontSize: 14 }}>{(selected as OrderDetail).rider!.name}</div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 2 }}>
+                        {[(selected as OrderDetail).rider!.vehicleType, (selected as OrderDetail).rider!.plateNumber].filter(Boolean).join(' · ')}
+                      </div>
+                    </>
+                  ) : (
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>
+                      No rider assigned yet. Do not hand this order to anyone until a rider is assigned.
+                    </div>
+                  )}
+                  {selected.canConfirmPickup && (
+                    <div style={{ marginTop: 12 }}>
+                      <label className="label">Rider&apos;s pickup code</label>
+                      <p className="muted" style={{ fontSize: 12, marginBottom: 8 }}>
+                        Ask the rider to show the 4-digit code in their GoBuyMe app. Only hand over the order if it matches.
+                      </p>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <input
+                          className={`input${pickupError ? ' error' : ''}`}
+                          value={pickupCode}
+                          onChange={e => setPickupCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                          inputMode="numeric"
+                          maxLength={4}
+                          placeholder="0000"
+                          style={{ textAlign: 'center', fontSize: 20, fontWeight: 800, letterSpacing: 8, maxWidth: 160 }}
+                        />
+                        <button
+                          className="btn btn-primary"
+                          disabled={pickupCode.length !== 4 || updating === selected.id}
+                          onClick={() => confirmPickup(selected.id)}
+                        >
+                          {updating === selected.id ? <span className="spin" /> : 'Confirm Pickup'}
+                        </button>
+                      </div>
+                      {pickupError && <p className="input-error">{pickupError}</p>}
+                    </div>
+                  )}
+                </div>
+              )}
 
               {/* items */}
               <div>

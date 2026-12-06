@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
 import api from '@/services/api';
+import { trackAdEvent, takePendingPurchase } from '@/services/marketingTags';
 
 type VerifyState = 'checking' | 'success' | 'failed';
 
@@ -29,6 +30,16 @@ function PaymentVerifyContent() {
       .then(r => {
         const d = r.data.data;
         if (d?.status === 'success') {
+          // Value comes from the checkout that sent them to Paystack; the order id stops
+          // Meta counting the same purchase twice if this page is reloaded.
+          const pending = takePendingPurchase();
+          const purchaseId = d.orderId ?? pending?.orderId;
+          if (purchaseId) {
+            trackAdEvent('Purchase', {
+              currency: 'NGN',
+              ...(pending && pending.orderId === purchaseId ? { value: pending.value } : {}),
+            }, purchaseId);
+          }
           if (d.vendorId) clearCart(d.vendorId);
           setOrderId(d.orderId ?? null);
           setState('success');

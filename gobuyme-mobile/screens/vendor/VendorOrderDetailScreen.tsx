@@ -11,6 +11,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '@/services/api';
 import { useCommissionRates } from '@/hooks/useCommissionRates';
 import { normalizeVendorOrderStatus } from '@/services/orderStatus';
+import DeliveryPinModal from '@/components/DeliveryPinModal';
 
 type RawStatus =
   | 'PENDING' | 'ACCEPTED' | 'PREPARING' | 'READY'
@@ -43,6 +44,8 @@ interface OrderDetail {
   estimatedTime: number | null;
   cancelReason: string | null;
   createdAt: string;
+  rider?: { name: string; vehicleType: string; plateNumber: string | null } | null;
+  canConfirmPickup?: boolean;
 }
 
 const STATUS_META: Record<RawStatus, { label: string; color: string; bg: string }> = {
@@ -67,6 +70,9 @@ export default function VendorOrderDetailScreen() {
   const [rejectModal, setRejectModal] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [rejectSubmitting, setRejectSubmitting] = useState(false);
+  const [pickupModal, setPickupModal] = useState(false);
+  const [pickupError, setPickupError] = useState<string | null>(null);
+  const [pickupSubmitting, setPickupSubmitting] = useState(false);
 
   const fetchOrder = useCallback(async () => {
     try {
@@ -84,6 +90,19 @@ export default function VendorOrderDetailScreen() {
   }, [orderId]);
 
   useEffect(() => { fetchOrder(); }, [fetchOrder]);
+
+  // While the order waits for a rider, keep the rider details and the Confirm Pickup button current.
+  const waitingForPickup = order?.status === 'READY';
+  useEffect(() => {
+    if (!waitingForPickup) return;
+    const timer = setInterval(async () => {
+      try {
+        const res = await api.get(`/vendors/me/orders/${orderId}`);
+        setOrder({ ...res.data.data, status: normalizeVendorOrderStatus(res.data.data.status) as RawStatus });
+      } catch { /* keep what we have */ }
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [waitingForPickup, orderId]);
 
   const handleAction = async (action: 'accept' | 'ready') => {
     if (!order) return;
@@ -114,6 +133,22 @@ export default function VendorOrderDetailScreen() {
       Alert.alert('Error', err?.response?.data?.message ?? 'Failed to reject order.');
     } finally {
       setRejectSubmitting(false);
+    }
+  };
+
+  // The vendor enters the code shown in the assigned rider's app before handing the order over.
+  const confirmPickup = async (pin: string) => {
+    if (!order) return;
+    setPickupSubmitting(true);
+    try {
+      await api.post(`/vendors/me/orders/${order.id}/handover`, { pickupPin: pin });
+      setPickupModal(false);
+      setPickupError(null);
+      setOrder(prev => prev ? { ...prev, status: 'PICKED_UP', canConfirmPickup: false } : prev);
+    } catch (err: any) {
+      setPickupError(err?.response?.data?.message ?? 'Could not confirm pickup. Try again.');
+    } finally {
+      setPickupSubmitting(false);
     }
   };
 
@@ -181,6 +216,31 @@ export default function VendorOrderDetailScreen() {
             </TouchableOpacity>
           )}
         </View>
+
+        {/* Rider collecting the order */}
+        {order.status === 'READY' && (
+          <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
+            <Text style={[styles.sectionLabel, { color: T.textSec }]}>Rider</Text>
+            {order.rider ? (
+              <>
+                <View style={styles.row}>
+                  <Ionicons name="bicycle-outline" size={18} color={T.textSec} style={{ marginTop: 1 }} />
+                  <Text style={[styles.customerName, { color: T.text }]}>{order.rider.name}</Text>
+                </View>
+                <Text style={[styles.addressText, { color: T.textSec, marginTop: 6 }]}>
+                  {[order.rider.vehicleType, order.rider.plateNumber].filter(Boolean).join(' · ')}
+                </Text>
+                <Text style={[styles.addressText, { color: T.textSec, marginTop: 8 }]}>
+                  Ask the rider for the pickup code in their app before you hand over the order.
+                </Text>
+              </>
+            ) : (
+              <Text style={[styles.addressText, { color: T.textSec }]}>
+                No rider assigned yet. Do not hand this order to anyone until a rider is assigned.
+              </Text>
+            )}
+          </View>
+        )}
 
         {/* Items */}
         <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
@@ -286,6 +346,14 @@ export default function VendorOrderDetailScreen() {
               }
             </TouchableOpacity>
           )}
+          {order.status === 'READY' && order.canConfirmPickup && (
+            <TouchableOpacity
+              onPress={() => { setPickupError(null); setPickupModal(true); }}
+              style={[styles.footerPrimaryBtn, { backgroundColor: T.primary, flex: 0, marginBottom: 10 }]}
+            >
+              <Text style={styles.footerPrimaryBtnText}>Confirm Pickup with Rider's Code</Text>
+            </TouchableOpacity>
+          )}
           {(order.status === 'READY' || order.status === 'PICKED_UP') && (
             <View style={[styles.statusBanner, { backgroundColor: order.status === 'PICKED_UP' ? 'rgba(124,58,237,0.1)' : 'rgba(26,158,95,0.1)' }]}>
               <Ionicons name={order.status === 'PICKED_UP' ? 'bicycle-outline' : 'time-outline'} size={18} color={order.status === 'PICKED_UP' ? '#7C3AED' : '#1A9E5F'} />
@@ -296,6 +364,17 @@ export default function VendorOrderDetailScreen() {
           )}
         </View>
       )}
+
+      <DeliveryPinModal
+        visible={pickupModal}
+        loading={pickupSubmitting}
+        error={pickupError}
+        title="Rider's pickup code"
+        subtitle="Ask the rider to show the 4-digit pickup code in their GoBuyMe app. Only hand over the order if it matches."
+        confirmLabel="Confirm Pickup"
+        onCancel={() => { setPickupModal(false); setPickupError(null); }}
+        onConfirm={confirmPickup}
+      />
 
       {/* Reject modal */}
       <Modal

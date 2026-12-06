@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'GoBuyMe — Order Food, Groceries & More in 25 Minutes',
     description:
-      'Order food, groceries & medicine from local Owerri vendors. Free delivery on your first app order.',
+      'Order food, groceries & medicine from local Owerri vendors. Track your rider live and pay securely.',
     url: '/home',
     type: 'website',
   },
@@ -107,8 +107,8 @@ export default function ShopHomePage() {
               smoky party jollof, fresh suya, amala and ewedu, or a late-night shawarma, our riders bring it hot from
               local restaurants in about 25 minutes. Need more than food? Shop <Link href="/vendors?category=EMART">EMART grocery delivery</Link> for
               everyday essentials, or get medicine delivered from trusted <Link href="/vendors?category=PHARMACY">pharmacies near you</Link>.
-              Track your rider live on the map, pay securely with Paystack, and enjoy free delivery on your first order
-              when you <a href="/downloads">download the GoBuyMe app</a>.
+              Track your rider live on the map and pay securely with Paystack, here on the web or in
+              the <a href="/downloads">GoBuyMe app</a>.
             </p>
           </div>
 

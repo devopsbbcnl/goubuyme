@@ -6,6 +6,7 @@ jest.mock('../../config/db', () => ({
   default: {
     offer: { findUnique: jest.fn() },
     offerRedemption: { findUnique: jest.fn() },
+    order: { findFirst: jest.fn() },
   },
 }));
 
@@ -15,6 +16,7 @@ import { evaluatePromo } from '../offer.service';
 const mockPrisma = prisma as unknown as {
   offer: { findUnique: jest.Mock };
   offerRedemption: { findUnique: jest.Mock };
+  order: { findFirst: jest.Mock };
 };
 
 const BASE_OFFER = {
@@ -26,6 +28,7 @@ const BASE_OFFER = {
   vendorId: null as string | null,
   expiresAt: null as Date | null,
   isActive: true,
+  firstOrderOnly: false,
 };
 
 const ARGS = { code: 'save10', userId: 'user-1', vendorId: 'vendor-1', subtotal: 5000 };
@@ -89,5 +92,30 @@ describe('evaluatePromo', () => {
     const r = await evaluatePromo(ARGS);
     expect(r.valid).toBe(false);
     expect(r.reason).toMatch(/already used/i);
+  });
+
+  it('lets a new customer use a first-order code', async () => {
+    setup({ firstOrderOnly: true, isPercent: false, discount: 0 });
+    mockPrisma.order.findFirst.mockResolvedValue(null);
+    const r = await evaluatePromo(ARGS);
+    expect(r.valid).toBe(true);
+    expect(r.freeDelivery).toBe(true);
+  });
+
+  it('refuses a first-order code once the customer has a paid or delivered order', async () => {
+    setup({ firstOrderOnly: true, isPercent: false, discount: 0 });
+    mockPrisma.order.findFirst.mockResolvedValue({ id: 'o-1' });
+    const r = await evaluatePromo(ARGS);
+    expect(r.valid).toBe(false);
+    expect(r.reason).toMatch(/first order/i);
+    expect(mockPrisma.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ customer: { userId: 'user-1' } }),
+    }));
+  });
+
+  it('does not look up orders for an ordinary code', async () => {
+    setup({});
+    await evaluatePromo(ARGS);
+    expect(mockPrisma.order.findFirst).not.toHaveBeenCalled();
   });
 });

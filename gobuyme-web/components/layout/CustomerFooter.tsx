@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { CookieSettingsLink } from '@/components/MarketingTags';
 
 // Marketing pages live in the (marketing) route group of this same app, so
 // these are plain internal links (full page load across root layouts).
@@ -12,7 +13,7 @@ export function CustomerFooter() {
               <Image src="/images/logo.png" alt="GoBuyMe" width={130} height={40} style={{ objectFit: 'contain' }} />
             </a>
             <p style={{ fontSize: 13, lineHeight: 1.7, maxWidth: 260 }}>
-              Nigeria&apos;s fastest on-demand delivery platform. Food, groceries, and more in 25 minutes or less.
+              Owerri&apos;s on-demand delivery platform. Food, groceries, pharmacy and errands from local vendors.
             </p>
           </div>
           <div className="footer-col">
@@ -33,6 +34,7 @@ export function CustomerFooter() {
             <a href="/contact">Contact Us</a>
             <a href="/privacy">Privacy Policy</a>
             <a href="/terms">Terms of Service</a>
+            <CookieSettingsLink style={{ textAlign: 'left' }} />
             <a href="/downloads">Download App</a>
           </div>
         </div>

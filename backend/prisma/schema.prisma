@@ -434,6 +434,9 @@ model Order {
   note                String?
   estimatedTime       Int?
   deliveryPin         String?
+  // Code the assigned rider shows the vendor; the vendor enters it to hand the order over.
+  // New on every (re)assignment, cleared on unassign and on pickup.
+  pickupPin           String?
   cancelReason        String?
   rating              Int?
   review              String?
@@ -639,6 +642,10 @@ model Offer {
   vendorId    String?
   expiresAt   DateTime?
   isActive    Boolean           @default(true)
+  /// Only customers who have never had a paid or delivered order can use it.
+  firstOrderOnly Boolean        @default(false)
+  /// Shown on the website (landing hero, shop top bar, sign-up). At most one offer is featured.
+  isFeatured  Boolean           @default(false)
   createdAt   DateTime          @default(now())
   redemptions OfferRedemption[]
 
@@ -1032,6 +1039,10 @@ model PlatformSetting {
   storeUrlIos                       String   @default("")
   appReleaseNotes                   String   @default("")
   supportWhatsapp                   String   @default("2347078901075")
+  // When on, only the vendor can mark an order picked up, by entering the rider's pickup code.
+  requirePickupPin                  Boolean  @default(false)
+  // Rider job pool is nearest-first; a job waiting for a rider this long jumps to the top. 0 = off.
+  riderPoolWaitBoostMinutes         Int      @default(8)
 
   @@map("platform_settings")
 }

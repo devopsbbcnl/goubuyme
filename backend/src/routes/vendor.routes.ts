@@ -4,7 +4,7 @@ import {
   getMyVendorProfile, updateMyVendorProfile, toggleStoreStatus,
   getMyAvailability, updateAvailabilityMode, setBusinessHours,
   listTemporaryClosures, createTemporaryClosure, deleteTemporaryClosure,
-  getVendorDashboardStats, getMyOrders, getMyOrderById, updateMyOrderStatus, markOrderViewed, registerPushSubscription, getMyEarnings,
+  getVendorDashboardStats, getMyOrders, getMyOrderById, updateMyOrderStatus, markOrderViewed, confirmPickupHandover, registerPushSubscription, getMyEarnings,
   getMyMenuItems, createMenuItem, updateMenuItem, deleteMenuItem,
   getMenuItemDrinkOptions, createMenuItemDrinkOption, updateMenuItemDrinkOption, deleteMenuItemDrinkOption,
   getMenuItemOptionGroups, createMenuItemOptionGroup, deleteMenuItemOptionGroup,
@@ -25,6 +25,7 @@ import { verifyToken, optionalAuth } from '../middleware/auth.middleware';
 import { requireRole } from '../middleware/role.middleware';
 import { requireMfa } from '../middleware/mfa.middleware';
 import { requireOwner, vendorContext } from '../middleware/vendorContext';
+import { pinAttemptLimiter } from '../middleware/rateLimiter.middleware';
 
 const router = Router();
 
@@ -57,6 +58,7 @@ router.get('/me/orders',                   ...vendorAuth, getMyOrders);
 router.get('/me/orders/:orderId',          ...vendorAuth, getMyOrderById);
 router.patch('/me/orders/:orderId/status', ...vendorAuth, updateMyOrderStatus);
 router.patch('/me/orders/:orderId/view',   ...vendorAuth, markOrderViewed);
+router.post('/me/orders/:orderId/handover', ...vendorAuth, pinAttemptLimiter, confirmPickupHandover);
 router.post('/me/push-subscriptions',      ...vendorAuth, registerPushSubscription);
 router.get('/me/earnings',                 ...vendorAuth, getMyEarnings);
 router.get('/me/payout-account',           ...mainAuth, getPayoutAccount);

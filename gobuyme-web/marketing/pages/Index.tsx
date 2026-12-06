@@ -7,7 +7,6 @@ import { Services } from "@/marketing/components/site/Services";
 import { HowItWorks } from "@/marketing/components/site/HowItWorks";
 import { Stats } from "@/marketing/components/site/Stats";
 import { PartnerCTA } from "@/marketing/components/site/PartnerCTA";
-import { Testimonials } from "@/marketing/components/site/Testimonials";
 import { FAQ } from "@/marketing/components/site/FAQ";
 import { DownloadCTA } from "@/marketing/components/site/DownloadCTA";
 import { Footer } from "@/marketing/components/site/Footer";
@@ -33,7 +32,7 @@ const Index = () => {
       <HowItWorks />
       <Stats />
       <PartnerCTA />
-      <Testimonials />
+      {/* Testimonials are off until we have real, attributable customer quotes (with consent). */}
       <FAQ />
       <DownloadCTA />
       <Footer />

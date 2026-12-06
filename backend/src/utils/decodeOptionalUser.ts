@@ -8,7 +8,7 @@ export const decodeOptionalUser = (req: Request): { userId?: string; role?: stri
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) return {};
   try {
-    const decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_ACCESS_SECRET as string) as {
+    const decoded = jwt.verify(authHeader.split(' ')[1], process.env.JWT_ACCESS_SECRET as string, { algorithms: ['HS256'] }) as {
       userId: string;
       role: string;
     };

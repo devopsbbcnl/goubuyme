@@ -17,6 +17,9 @@ import { notifyUser } from '../services/notification.service';
 import { recordOnboardingEvent } from '../services/onboarding.service';
 import { trackServerEvent } from '../services/analytics.service';
 import { RIDER_APPROVAL_SELECT, claimFleetInvite, effectiveRiderApproval } from '../services/fleet.service';
+import { newPickupPin } from '../services/pickupPin';
+import { getPlatformSettings } from '../services/settings.service';
+import { parsePoolPosition, rankJobPool } from '../services/jobPool';
 
 const resolveRider = async (userId: string) =>
   prisma.rider.findUnique({ where: { userId }, select: { id: true, ...RIDER_APPROVAL_SELECT } });
@@ -149,7 +152,9 @@ export const getRiderDashboardStats = catchAsync(async (req: AuthRequest, res: R
   });
 });
 
-// GET /riders/me/available-jobs  — READY orders with no rider assigned
+// GET /riders/me/available-jobs?lat=&lng=  — READY orders with no rider assigned.
+// Nearest pickup first (see services/jobPool.ts). The app sends its live position; without it we
+// use the rider's last saved one, and with none at all the list is oldest first.
 export const getAvailableJobs = catchAsync(async (req: AuthRequest, res: Response) => {
   const rider = await prisma.rider.findUnique({
     where: { userId: req.user!.userId },
@@ -157,6 +162,13 @@ export const getAvailableJobs = catchAsync(async (req: AuthRequest, res: Respons
   });
   if (!rider) return apiResponse.error(res, 'Rider not found.', 404);
   if (!rider.isOnline) return apiResponse.success(res, 'Rider is offline.', []);
+
+  const live = parsePoolPosition(req.query.lat, req.query.lng);
+  if (live) {
+    rider.latitude = live.lat;
+    rider.longitude = live.lng;
+    await prisma.rider.update({ where: { id: rider.id }, data: { latitude: live.lat, longitude: live.lng } });
+  }
 
   const orders = await prisma.order.findMany({
     where: {
@@ -173,7 +185,26 @@ export const getAvailableJobs = catchAsync(async (req: AuthRequest, res: Respons
     orderBy: { createdAt: 'asc' },
   });
 
-  const data = orders.map(o => {
+  // An order can wait for a rider more than once (e.g. its rider was removed), so measure the
+  // wait from the latest time it became ready or lost its rider (same rule as dispatchWatcher).
+  const events = orders.length
+    ? await prisma.orderEvent.findMany({
+      where: {
+        orderId: { in: orders.map((o) => o.id) },
+        OR: [{ type: OrderEventType.STATUS_CHANGED, toStatus: OrderStatus.READY }, { type: OrderEventType.RIDER_UNASSIGNED }],
+      },
+      select: { orderId: true, createdAt: true },
+    })
+    : [];
+  const latestWait = new Map<string, Date>();
+  for (const e of events) {
+    const prev = latestWait.get(e.orderId);
+    if (!prev || e.createdAt > prev) latestWait.set(e.orderId, e.createdAt);
+  }
+
+  const { riderPoolWaitBoostMinutes } = await getPlatformSettings();
+
+  const jobs = orders.map(o => {
     const distanceKm =
       rider.latitude != null && rider.longitude != null &&
       o.vendor.latitude != null && o.vendor.longitude != null
@@ -181,6 +212,7 @@ export const getAvailableJobs = catchAsync(async (req: AuthRequest, res: Respons
         : null;
 
     return {
+      waitingSince: latestWait.get(o.id) ?? o.statusChangedAt ?? o.updatedAt,
       orderId: o.id,
       orderNumber: o.orderNumber,
       vendor: o.vendor.businessName,
@@ -200,6 +232,10 @@ export const getAvailableJobs = catchAsync(async (req: AuthRequest, res: Respons
       eta: distanceKm != null ? `${estimateDeliveryMinutes(distanceKm)} min` : null,
     };
   });
+
+  // `waiting: true` = boosted to the top because it has waited past the threshold.
+  const data = rankJobPool(jobs, new Date(), riderPoolWaitBoostMinutes)
+    .map(({ waitingSince, ...job }) => ({ ...job, waitingMinutes: Math.floor((Date.now() - waitingSince.getTime()) / 60_000) }));
 
   return apiResponse.success(res, 'Available jobs fetched.', data);
 });
@@ -234,10 +270,11 @@ export const acceptJob = catchAsync(async (req: AuthRequest, res: Response) => {
   }
 
   // Guarded on riderId: null so two riders tapping accept at once can't both get the job.
+  const pickupPin = newPickupPin();
   const claimed = await prisma.$transaction(async (tx) => {
     const res = await tx.order.updateMany({
       where: { id: orderId, status: OrderStatus.READY, riderId: null },
-      data: { riderId: rider.id, riderAssignedAt: new Date() },
+      data: { riderId: rider.id, riderAssignedAt: new Date(), pickupPin },
     });
     if (res.count === 0) return false;
     await tx.rider.update({ where: { id: rider.id }, data: { isAvailable: false } });
@@ -281,6 +318,8 @@ export const acceptJob = catchAsync(async (req: AuthRequest, res: Response) => {
     vendorLat: order.vendor.latitude,
     vendorLng: order.vendor.longitude,
     fee: order.originalDeliveryFee,
+    pickupPin,
+    vendorConfirmsPickup: (await getPlatformSettings()).requirePickupPin,
   });
 });
 
@@ -293,13 +332,14 @@ export const getActiveDelivery = catchAsync(async (req: AuthRequest, res: Respon
     where: { riderId: rider.id, status: { in: [OrderStatus.READY, OrderStatus.PICKED_UP] } },
     select: {
       id: true, orderNumber: true, status: true, deliveryFee: true, originalDeliveryFee: true,
-      deliveryAddress: true, deliveryLatitude: true, deliveryLongitude: true,
+      deliveryAddress: true, deliveryLatitude: true, deliveryLongitude: true, pickupPin: true,
       vendor: { select: { businessName: true, latitude: true, longitude: true } },
       customer: { include: { user: { select: { name: true, phone: true } } } },
     },
   });
 
   if (!order) return apiResponse.success(res, 'No active delivery.', null);
+  const settings = await getPlatformSettings();
 
   return apiResponse.success(res, 'Active delivery fetched.', {
     orderId: order.id,
@@ -315,6 +355,10 @@ export const getActiveDelivery = catchAsync(async (req: AuthRequest, res: Respon
     vendorName: order.vendor.businessName,
     vendorLat: order.vendor.latitude,
     vendorLng: order.vendor.longitude,
+    // Only while heading to the vendor: the rider shows this code at the counter.
+    pickupPin: order.status === OrderStatus.READY ? order.pickupPin : null,
+    // True when only the vendor can mark the order picked up (by entering the code).
+    vendorConfirmsPickup: settings.requirePickupPin,
   });
 });
 
@@ -345,6 +389,12 @@ export const updateDeliveryStatus = catchAsync(async (req: AuthRequest, res: Res
     return apiResponse.error(res, `Cannot transition from ${order.status} to ${requestedStatus}.`, 400);
   }
 
+  // With pickup codes required, only the vendor can mark the order picked up (they enter the
+  // rider's code), so a rider can't claim a pickup that never happened at the counter.
+  if (requestedStatus === 'PICKED_UP' && (await getPlatformSettings()).requirePickupPin) {
+    return apiResponse.error(res, 'Show your pickup code to the vendor. They confirm the pickup in their app.', 400);
+  }
+
   // The customer confirms receipt by giving the rider the order's delivery PIN. Require an exact
   // match before the order can be marked DELIVERED (and rider/vendor payouts are recorded).
   if (requestedStatus === 'DELIVERED') {
@@ -363,6 +413,7 @@ export const updateDeliveryStatus = catchAsync(async (req: AuthRequest, res: Res
     actor: { type: OrderActorType.RIDER, id: req.user!.userId },
     // An admin may have reassigned the job since this rider loaded it.
     where: { riderId: rider.id },
+    ...(requestedStatus === 'PICKED_UP' ? { data: { pickupPin: null } } : {}),
   });
   if (!previous) return apiResponse.error(res, 'This delivery just changed. Refresh and try again.', 409);
 

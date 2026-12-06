@@ -53,6 +53,7 @@ const NAV_SECTIONS: NavSection[] = [
     { href: '/crm/lead-broadcasts', label: 'Lead Broadcasts', icon: '📨', pendingKey: null, minRole: 'OPERATIONS_ADMIN' },
     { href: '/crm/campaigns', label: 'Marketing', icon: '📣', pendingKey: null, minRole: 'OPERATIONS_ADMIN', activePrefixes: ['/crm/segments', '/crm/automations'] },
     { href: '/broadcasts', label: 'Broadcasts',  icon: '📢', pendingKey: null },
+    { href: '/offers',     label: 'Offers & Codes', icon: '🏷️', pendingKey: null },
   ] },
   { key: 'finance', title: 'Finance', items: [
     { href: '/pricing',    label: 'Pricing',       icon: '💰', pendingKey: null, minRole: 'OPERATIONS_ADMIN' },

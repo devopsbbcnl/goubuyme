@@ -22,6 +22,8 @@ export const DEFAULT_PLATFORM_SETTINGS = {
   appReleaseNotes: '',
   // International format, digits only (wa.me style), e.g. 2347078901075.
   supportWhatsapp: process.env.SUPPORT_WHATSAPP || '2347078901075',
+  requirePickupPin: false,
+  riderPoolWaitBoostMinutes: 8,
 };
 
 export const getPlatformSettings = async () =>
@@ -49,6 +51,8 @@ export type PlatformSettingsPatch = Partial<{
   storeUrlIos: string;
   appReleaseNotes: string;
   supportWhatsapp: string;
+  requirePickupPin: boolean;
+  riderPoolWaitBoostMinutes: number;
 }>;
 
 // Accepts what an admin might type ("0707 890 1075", "+234 707 890 1075") and

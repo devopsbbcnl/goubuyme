@@ -50,7 +50,7 @@ import {
 import { updateAgentSchema, rejectSuggestionSchema } from '../validators/agents.validator';
 import { getOnboardingFunnel, getStuckUsers, getOnboardingEventFunnel } from '../controllers/analytics.controller';
 import { getUsageOverview, getUsageFunnel, getUsageRetention, listAppEvents, getEventCatalog } from '../controllers/appEvent.controller';
-import { createOffer, updateOffer } from '../controllers/offer.controller';
+import { createOffer, updateOffer, listAdminOffers } from '../controllers/offer.controller';
 import {
   getPricingProfiles,
   getPricingProfile,
@@ -185,6 +185,7 @@ router.patch('/payouts/:id/pay',  ...superAdminAuth, processManualPayout);
 router.post('/payouts/run-batch', ...superAdminAuth, triggerPayoutBatch);
 
 // Offers — super admin only
+router.get('/offers',     ...readAuth, listAdminOffers);
 router.post('/offers',    ...superAdminAuth, createOffer);
 router.patch('/offers/:id', ...superAdminAuth, updateOffer);
 

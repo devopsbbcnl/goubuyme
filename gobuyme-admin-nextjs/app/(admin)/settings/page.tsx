@@ -11,7 +11,9 @@ interface SettingsApi {
   maxDeliveryRadiusKm: number;
   cancellationWindowMinutes: number;
   customerCancellationWindowMinutes: number;
+  riderPoolWaitBoostMinutes?: number;
   maintenanceMode: boolean;
+  requirePickupPin?: boolean;
   tier1CommissionPercent: number;
   tier2CommissionPercent: number;
   minAppVersion: string;
@@ -29,7 +31,9 @@ interface SettingsState {
   maxDeliveryRadiusKm: string;
   cancellationWindowMinutes: string;
   customerCancellationWindowMinutes: string;
+  riderPoolWaitBoostMinutes: string;
   maintenanceMode: boolean;
+  requirePickupPin: boolean;
   tier1CommissionPercent: string;
   tier2CommissionPercent: string;
   minAppVersion: string;
@@ -47,7 +51,9 @@ const EMPTY: SettingsState = {
   maxDeliveryRadiusKm: '',
   cancellationWindowMinutes: '',
   customerCancellationWindowMinutes: '',
+  riderPoolWaitBoostMinutes: '',
   maintenanceMode: false,
+  requirePickupPin: false,
   tier1CommissionPercent: '',
   tier2CommissionPercent: '',
   minAppVersion: '',
@@ -69,7 +75,9 @@ const toState = (s: SettingsApi | undefined): SettingsState => {
     maxDeliveryRadiusKm: String(s.maxDeliveryRadiusKm ?? ''),
     cancellationWindowMinutes: String(s.cancellationWindowMinutes ?? ''),
     customerCancellationWindowMinutes: String(s.customerCancellationWindowMinutes ?? ''),
+    riderPoolWaitBoostMinutes: String(s.riderPoolWaitBoostMinutes ?? ''),
     maintenanceMode: Boolean(s.maintenanceMode),
+    requirePickupPin: Boolean(s.requirePickupPin),
     tier1CommissionPercent: String(s.tier1CommissionPercent ?? ''),
     tier2CommissionPercent: String(s.tier2CommissionPercent ?? ''),
     minAppVersion: s.minAppVersion ?? '',
@@ -120,11 +128,11 @@ export default function SettingsPage() {
 
     try {
       // Each field is independent: empty inputs are simply not sent, leaving the saved value unchanged.
-      const payload: Record<string, number | boolean | string> = { maintenanceMode: cfg.maintenanceMode };
+      const payload: Record<string, number | boolean | string> = { maintenanceMode: cfg.maintenanceMode, requirePickupPin: cfg.requirePickupPin };
       const numericKeys = [
         'deliveryBaseFee', 'deliveryPerKmRate', 'deliveryMaxFee',
         'maxDeliveryRadiusKm', 'cancellationWindowMinutes', 'customerCancellationWindowMinutes',
-        'tier1CommissionPercent', 'tier2CommissionPercent',
+        'riderPoolWaitBoostMinutes', 'tier1CommissionPercent', 'tier2CommissionPercent',
       ] as const;
       for (const key of numericKeys) {
         const raw = cfg[key].trim();
@@ -132,7 +140,7 @@ export default function SettingsPage() {
         const n = Number(raw);
         if (!Number.isFinite(n)) continue;
         payload[key] =
-          key === 'cancellationWindowMinutes' || key === 'customerCancellationWindowMinutes'
+          key === 'cancellationWindowMinutes' || key === 'customerCancellationWindowMinutes' || key === 'riderPoolWaitBoostMinutes'
             ? Math.round(n)
             : n;
       }
@@ -341,6 +349,21 @@ export default function SettingsPage() {
               separately by the escalation service.
             </div>
           </div>
+          <div>
+            <label style={labelStyle}>Rider Job Pool Wait Boost (minutes)</label>
+            <input
+              style={inputStyle}
+              type="number"
+              min="0"
+              max="240"
+              value={cfg.riderPoolWaitBoostMinutes}
+              onChange={e => set('riderPoolWaitBoostMinutes', e.target.value)}
+            />
+            <div style={{ fontSize: 11, color: T.textMuted, marginTop: 5 }}>
+              Riders see jobs nearest pickup first. A job that has waited this long for a rider moves
+              to the top, marked &ldquo;Waiting&rdquo;, so far-away jobs aren&apos;t left behind. Set to 0 to turn off.
+            </div>
+          </div>
         </div>
       </div>
 
@@ -451,6 +474,49 @@ export default function SettingsPage() {
                 background: '#fff',
                 transition: 'left 0.2s',
                 left: cfg.maintenanceMode ? 23 : 3,
+              }} />
+            </button>
+          </div>
+          <div style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            padding: '14px 0',
+            borderTop: `1px solid ${T.border}`,
+          }}>
+            <div>
+              <div style={{ fontSize: 13, fontWeight: 700, color: T.text }}>
+                Require Pickup Code
+              </div>
+              <div style={{ fontSize: 11, color: T.textMuted, marginTop: 3, maxWidth: 520 }}>
+                Only the vendor can mark an order picked up, by entering the code shown in the assigned rider&apos;s app.
+                Turn on only after riders and vendors have the app version that shows and accepts the code,
+                or riders on older versions will be stuck at pickup.
+              </div>
+            </div>
+            <button
+              onClick={() => set('requirePickupPin', !cfg.requirePickupPin)}
+              style={{
+                width: 44,
+                height: 24,
+                borderRadius: 999,
+                border: 'none',
+                cursor: 'pointer',
+                background: cfg.requirePickupPin ? T.primary : T.surface3,
+                position: 'relative',
+                flexShrink: 0,
+                transition: 'background 0.2s',
+              }}
+            >
+              <span style={{
+                position: 'absolute',
+                top: 3,
+                width: 18,
+                height: 18,
+                borderRadius: 9,
+                background: '#fff',
+                transition: 'left 0.2s',
+                left: cfg.requirePickupPin ? 23 : 3,
               }} />
             </button>
           </div>

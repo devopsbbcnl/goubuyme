@@ -596,7 +596,7 @@ export const refresh = catchAsync(async (req: Request, res: Response) => {
 
   let decoded: { userId: string; role: string };
   try {
-    decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET as string) as {
+    decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_SECRET as string, { algorithms: ['HS256'] }) as {
       userId: string; role: string;
     };
   } catch {

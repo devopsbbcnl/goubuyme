@@ -89,7 +89,7 @@ const session = async (req: Request) => {
   const h = req.headers.authorization;
   if (!h?.startsWith('Bearer ')) throw new HttpError(401, 'Please confirm the code first.');
   let id: string;
-  try { id = (jwt.verify(h.slice(7), SECRET()) as { pre: string }).pre; } catch { throw new HttpError(401, 'Your session ended. Please confirm the code again.'); }
+  try { id = (jwt.verify(h.slice(7), SECRET(), { algorithms: ['HS256'] }) as { pre: string }).pre; } catch { throw new HttpError(401, 'Your session ended. Please confirm the code again.'); }
   const link = await prisma.pwmPreboarding.findUnique({ where: { id } });
   if (!link || link.revokedAt || link.submittedAt || link.expiresAt < new Date() || !link.verifiedAt) throw new HttpError(410, 'This link is no longer active.');
   return link;

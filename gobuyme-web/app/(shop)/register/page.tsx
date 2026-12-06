@@ -7,6 +7,8 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/api';
 import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
+import { trackAdEvent } from '@/services/marketingTags';
+import { useFeaturedOffer, offerLine } from '@/services/featuredOffer';
 
 const ROLE_LABELS: Record<string, string> = { customer: 'Customer', vendor: 'Vendor', rider: 'Rider', logistics_company: 'Logistics Company' };
 const ROLE_ICONS: Record<string, string> = { customer: '🛒', vendor: '🏪', rider: '🏍️', logistics_company: '🚚' };
@@ -67,6 +69,7 @@ function RegisterContent() {
   const searchParams = useSearchParams();
   const toast = useToast();
   const role = searchParams.get('role') ?? 'customer';
+  const featuredOffer = useFeaturedOffer();
 
   const steps = role === 'vendor' ? ['details', 'account', 'security']
     : role === 'rider' ? ['riderDetails', 'account', 'security']
@@ -87,7 +90,8 @@ function RegisterContent() {
   const [marketing, setMarketing] = useState(false);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
-  const [backendOnline, setBackendOnline] = useState(false);
+  // null until the first check answers, so a visitor never sees an "offline" warning by default.
+  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -211,6 +215,7 @@ function RegisterContent() {
       }
       const { data } = await api.post('/auth/register', payload);
       const userId = data.data.userId;
+      trackAdEvent('CompleteRegistration', { method: 'email', content_name: role });
       toast('Account created! Check your email for OTP.', 'success');
       router.push(`/verify-otp?userId=${encodeURIComponent(userId)}&email=${encodeURIComponent(form.email)}&role=${role}`);
     } catch (e: any) {
@@ -243,14 +248,17 @@ function RegisterContent() {
       </div>
 
       <div className="auth-right" style={{ position: 'relative' }}>
-        <div style={{ position: 'absolute', top: 20, right: 24 }}>
-          <div style={{
-            width: 10, height: 10, borderRadius: '50%',
-            background: backendOnline ? '#22C55E' : '#EF4444',
-          }} />
-        </div>
-
         <h2>Create your account</h2>
+        {backendOnline === false && (
+          <div role="status" className="input-error" style={{ marginTop: 12 }}>
+            We can&apos;t reach GoBuyMe right now. Please try again in a moment.
+          </div>
+        )}
+        {role === 'customer' && featuredOffer && (
+          <div style={{ marginTop: 12, padding: '10px 14px', borderRadius: 4, background: 'rgba(255,82,27,.1)', color: 'var(--text)', fontSize: 14, fontWeight: 600 }}>
+            🎁 {offerLine(featuredOffer)}.
+          </div>
+        )}
         <p className="sub">Registering as a <strong>{ROLE_LABELS[role]}</strong></p>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, margin: '20px 0 24px' }}>

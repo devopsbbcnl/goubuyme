@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
+import { CookieSettingsLink } from "@/components/MarketingTags";
 const logo = "/marketing/logo.png";
 
 const cols = [
@@ -78,7 +79,10 @@ export const Footer = () => {
     <div className="border-t border-background/15">
       <div className="container flex flex-col items-center justify-between gap-4 py-6 font-mono-pop text-xs uppercase tracking-widest text-background/60 md:flex-row">
         <span>Powered by Bubble Barrel Commerce Limited. © {new Date().getFullYear()} GoBuyMe. Deliver Happiness.</span>
-        <span>Made with 🌶️ in Owerri</span>
+        <span className="flex items-center gap-4">
+          <CookieSettingsLink className="uppercase tracking-widest hover:text-background" />
+          <span>Made with 🌶️ in Owerri</span>
+        </span>
       </div>
     </div>
   </footer>

@@ -4,6 +4,7 @@ import { createContext, useContext, useState, useEffect, useCallback, useRef, Re
 import api from '@/services/api';
 import { useAuth } from './AuthContext';
 import { track } from '@/services/analytics';
+import { trackAdEvent } from '@/services/marketingTags';
 
 export interface CartItem {
   id?: string;          // backend cart-item id — set once synced, undefined while an add is in flight
@@ -104,6 +105,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const addItem = (item: Omit<CartItem, 'qty'>, initialQty = 1) => {
     const key = item.compositeKey ?? item.menuItemId;
     track('item_added_to_cart', { vendorId: item.vendorId, itemId: item.menuItemId, price: item.price, qty: initialQty });
+    trackAdEvent('AddToCart', { content_ids: [item.menuItemId], content_type: 'product', value: item.price * initialQty, currency: 'NGN' });
     updateLocalCarts(prev => {
       const existingCart = prev.find(c => c.vendorId === item.vendorId);
       if (!existingCart) {

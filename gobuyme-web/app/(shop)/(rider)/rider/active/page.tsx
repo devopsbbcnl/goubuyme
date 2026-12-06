@@ -27,6 +27,10 @@ interface ActiveOrder {
   customerName: string; customerPhone: string | null; customerAddress: string;
   customerLat: number | null; customerLng: number | null;
   vendorName: string; vendorLat: number | null; vendorLng: number | null;
+  // Shown at the counter while heading to the vendor; the vendor enters it to hand the order over.
+  pickupPin?: string | null;
+  // When true only the vendor can mark the order picked up.
+  vendorConfirmsPickup?: boolean;
 }
 
 export default function RiderActivePage() {
@@ -42,6 +46,18 @@ export default function RiderActivePage() {
   useEffect(() => {
     api.get('/riders/me/active').then(r => setOrder(r.data.data)).catch(() => {}).finally(() => setLoading(false));
   }, [user]);
+
+  // While heading to the vendor, refresh so the page moves on once the vendor confirms pickup.
+  const awaitingPickup = order?.status === 'READY';
+  useEffect(() => {
+    if (!awaitingPickup) return;
+    const timer = setInterval(() => {
+      api.get('/riders/me/active').then(r => { if (r.data.data) setOrder(r.data.data); }).catch(() => {});
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [awaitingPickup]);
+
+  const waitingForVendor = order?.status === 'READY' && !!order.vendorConfirmsPickup;
 
   const isActive = !!order && order.status !== 'DELIVERED';
   const { position: riderPosition } = useRiderLiveLocation(order?.riderId ?? null, isActive);
@@ -142,13 +158,27 @@ export default function RiderActivePage() {
             </div>
           </div>
 
+          {order.status === 'READY' && order.pickupPin && (
+            <div className="card card-pad" style={{ textAlign: 'center', border: '1px solid var(--brand)' }}>
+              <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: 'var(--brand)' }}>PICKUP CODE</div>
+              <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: 10, margin: '6px 0' }}>{order.pickupPin}</div>
+              <p className="muted" style={{ fontSize: 13 }}>
+                {order.vendorConfirmsPickup
+                  ? 'Show this code to the vendor. They enter it to hand over the order, and this page moves on by itself.'
+                  : 'Show this code to the vendor so they know you are the assigned rider.'}
+              </p>
+            </div>
+          )}
+
           {action && order.status !== 'DELIVERED' && (
             <button
               className="btn btn-rider btn-block btn-lg"
               onClick={() => (action.next === 'DELIVERED' ? openPinModal() : updateStatus(action.next))}
-              disabled={updating}
+              disabled={updating || waitingForVendor}
             >
-              {updating ? <><span className="spin" />Updating…</> : action.label}
+              {updating
+                ? <><span className="spin" />Updating…</>
+                : waitingForVendor ? 'Waiting for vendor to confirm pickup' : action.label}
             </button>
           )}
           {order.status === 'DELIVERED' && (

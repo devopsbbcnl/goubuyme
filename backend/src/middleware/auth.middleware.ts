@@ -20,7 +20,7 @@ export const verifyToken: RequestHandler = (req, res, next) => {
 
   const token = authHeader.split(' ')[1];
   try {
-    const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET as string) as {
+    const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET as string, { algorithms: ['HS256'] }) as {
       userId: string;
       role: string;
     };
@@ -41,7 +41,7 @@ export const optionalAuth: RequestHandler = (req, _res, next) => {
   const authHeader = req.headers.authorization;
   if (authHeader?.startsWith('Bearer ')) {
     try {
-      (req as AuthRequest).user = jwt.verify(authHeader.split(' ')[1], process.env.JWT_ACCESS_SECRET as string) as {
+      (req as AuthRequest).user = jwt.verify(authHeader.split(' ')[1], process.env.JWT_ACCESS_SECRET as string, { algorithms: ['HS256'] }) as {
         userId: string;
         role: string;
       };
