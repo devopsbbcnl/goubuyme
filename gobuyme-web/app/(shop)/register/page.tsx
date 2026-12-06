@@ -69,6 +69,9 @@ function RegisterContent() {
   const searchParams = useSearchParams();
   const toast = useToast();
   const role = searchParams.get('role') ?? 'customer';
+  // Where to return after sign-up (e.g. the cart); same-site paths only.
+  const rawNext = searchParams.get('next') ?? '';
+  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/home';
   const featuredOffer = useFeaturedOffer();
 
   const steps = role === 'vendor' ? ['details', 'account', 'security']
@@ -217,7 +220,7 @@ function RegisterContent() {
       const userId = data.data.userId;
       trackAdEvent('CompleteRegistration', { method: 'email', content_name: role });
       toast('Account created! Check your email for OTP.', 'success');
-      router.push(`/verify-otp?userId=${encodeURIComponent(userId)}&email=${encodeURIComponent(form.email)}&role=${role}`);
+      router.push(`/verify-otp?userId=${encodeURIComponent(userId)}&email=${encodeURIComponent(form.email)}&role=${role}&next=${encodeURIComponent(next)}`);
     } catch (e: any) {
       const fieldError = e?.response?.data?.errors?.[0]?.message;
       const message: string | undefined = e?.response?.data?.message;
@@ -277,7 +280,7 @@ function RegisterContent() {
 
         {role === 'customer' && currentStep === 'account' && (
           <>
-            <GoogleSignInButton next="/" label="signup_with" />
+            <GoogleSignInButton next={next} label="signup_with" />
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' }}>
               <div style={{ flex: 1, height: 1, background: 'var(--line)' }} />
               <span style={{ fontSize: 12, color: 'var(--muted)' }}>OR SIGN UP WITH EMAIL</span>
@@ -433,7 +436,7 @@ function RegisterContent() {
         </form>
 
         <p style={{ textAlign: 'center', marginTop: 24, fontSize: 14, color: 'var(--muted)' }}>
-          Already have an account? <Link href="/login" style={{ color: 'var(--brand)', fontWeight: 700 }}>Sign in</Link>
+          Already have an account? <Link href={`/login?next=${encodeURIComponent(next)}`} style={{ color: 'var(--brand)', fontWeight: 700 }}>Sign in</Link>
         </p>
         <p style={{ textAlign: 'center', marginTop: 12, fontSize: 14, color: 'var(--muted)' }}>
           Wrong role? <Link href="/role-select" style={{ color: 'var(--brand)', fontWeight: 700 }}>Go back</Link>

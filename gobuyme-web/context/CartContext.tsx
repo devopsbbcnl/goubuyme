@@ -50,14 +50,52 @@ const Ctx = createContext<CartCtx>({
 // merge into a single quantity line server-side once synced — the compositeKey concept
 // only distinguishes them client-side, before the first sync. This is a pre-existing
 // limitation of the backend cart model, not something fixed here.
+// A visitor who isn't signed in (most people arriving from an ad) keeps their cart in this
+// browser. The server cart needs an account, so the guest cart is moved onto it as soon as
+// they sign in or sign up (including the inline sign-up at checkout).
+const GUEST_KEY = 'gbm_guest_cart';
+const readGuestCart = (): VendorCart[] => {
+  try {
+    const v = JSON.parse(localStorage.getItem(GUEST_KEY) ?? '[]');
+    return Array.isArray(v) ? v : [];
+  } catch { return []; }
+};
+const writeGuestCart = (carts: VendorCart[]) => {
+  try {
+    if (carts.length) localStorage.setItem(GUEST_KEY, JSON.stringify(carts));
+    else localStorage.removeItem(GUEST_KEY);
+  } catch { /* storage blocked: the cart just won't survive a reload */ }
+};
+
+const addToServer = (item: Omit<CartItem, 'qty'>, quantity: number) =>
+  api.post('/cart/add', {
+    menuItemId: item.menuItemId,
+    quantity,
+    unitPrice: item.price,
+    ...(item.selections ? { selections: item.selections } : {}),
+    // Human-readable variant description (e.g. "Jollof Rice (2x Chicken, Coke)") when
+    // this is a composite item — see the merge-by-menuItemId caveat above the class doc.
+    ...(item.compositeKey ? { note: item.name } : {}),
+  });
+
 export function CartProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const [carts, setCarts] = useState<VendorCart[]>([]);
   const cartsRef = useRef<VendorCart[]>([]);
   useEffect(() => { cartsRef.current = carts; }, [carts]);
+  const isGuest = !user;
 
   const refresh = useCallback(async () => {
-    if (!user) { setCarts([]); return; }
+    if (!user) { setCarts(readGuestCart()); return; }
+    // Just signed in with a guest cart: move it onto the account first. Cleared before
+    // posting so a second refresh running alongside can't add the items twice.
+    const pending = readGuestCart();
+    if (pending.length) {
+      writeGuestCart([]);
+      for (const c of pending) {
+        for (const i of c.items) await addToServer(i, i.qty).catch(() => {});
+      }
+    }
     try {
       const { data } = await api.get('/cart');
       const rawCarts: any[] = data.data?.carts ?? [];
@@ -98,6 +136,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
     setCarts(prev => {
       const next = updater(prev);
       cartsRef.current = next;
+      if (isGuest) writeGuestCart(next);
       return next;
     });
   };
@@ -117,21 +156,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
         : [...existingCart.items, { ...item, id: undefined, qty: initialQty }];
       return prev.map(c => c.vendorId === item.vendorId ? { ...c, items: nextItems } : c);
     });
-    api.post('/cart/add', {
-      menuItemId: item.menuItemId,
-      quantity: initialQty,
-      unitPrice: item.price,
-      ...(item.selections ? { selections: item.selections } : {}),
-      // Human-readable variant description (e.g. "Jollof Rice (2x Chicken, Coke)") when
-      // this is a composite item — see the merge-by-menuItemId caveat above the class doc.
-      ...(item.compositeKey ? { note: item.name } : {}),
-    }).then(refresh).catch(refresh);
+    if (isGuest) return;
+    addToServer(item, initialQty).then(refresh).catch(refresh);
   };
 
   const removeItem = (vendorId: string, key: string) => {
-    updateLocalCarts(prev => prev.map(c =>
-      c.vendorId === vendorId ? { ...c, items: c.items.filter(i => (i.compositeKey ?? i.menuItemId) !== key) } : c
-    ));
+    updateLocalCarts(prev => prev
+      .map(c => c.vendorId === vendorId ? { ...c, items: c.items.filter(i => (i.compositeKey ?? i.menuItemId) !== key) } : c)
+      // A guest cart has no server to tidy up empty vendor carts, so drop them here.
+      .filter(c => !isGuest || c.items.length > 0)
+    );
+    if (isGuest) return;
     const serverId = resolveServerId(vendorId, key);
     if (serverId) {
       api.delete(`/cart/remove/${serverId}`).then(refresh).catch(refresh);
@@ -153,6 +188,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
         ? { ...c, items: c.items.map(i => (i.compositeKey ?? i.menuItemId) === key ? { ...i, qty } : i) }
         : c
     ));
+    if (isGuest) return;
     const serverId = resolveServerId(vendorId, key);
     if (serverId) {
       api.put(`/cart/update/${serverId}`, { quantity: qty }).then(refresh).catch(refresh);
@@ -163,6 +199,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const clearCart = (vendorId: string) => {
     updateLocalCarts(prev => prev.filter(c => c.vendorId !== vendorId));
+    if (isGuest) return;
     api.delete('/cart/clear', { params: { vendorId } }).catch(() => {});
   };
 

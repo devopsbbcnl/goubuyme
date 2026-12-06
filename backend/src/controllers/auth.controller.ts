@@ -55,6 +55,9 @@ const GOOGLE_CLIENT_IDS = [
   .filter(Boolean);
 const googleClient = new OAuth2Client();
 
+// Roles a person creates for themselves; only these are signed in by an email code.
+const SELF_SIGNUP_ROLES = new Set<Role>([Role.CUSTOMER, Role.VENDOR, Role.RIDER, Role.LOGISTICS_COMPANY]);
+
 const buildUserPayload = (user: {
   id: string; name: string; email: string; phone: string | null; role: Role; avatar: string | null; avatarPosition?: string | null;
 }) => ({ id: user.id, name: user.name, email: user.email, phone: user.phone, role: user.role, avatar: user.avatar, avatarPosition: user.avatarPosition ?? null });
@@ -270,7 +273,8 @@ export const verifyOtp = catchAsync(async (req: Request, res: Response) => {
   const user = await prisma.user.findUnique({
     where: { id: userId },
     select: {
-      id: true, name: true, email: true, role: true,
+      id: true, name: true, email: true, role: true, phone: true, avatar: true, avatarPosition: true,
+      isActive: true, lastActiveRole: true,
       vendors: { where: { parentVendorId: null }, select: { businessName: true, category: true }, take: 1 },
     },
   });
@@ -280,18 +284,35 @@ export const verifyOtp = catchAsync(async (req: Request, res: Response) => {
     prisma.user.update({ where: { id: userId }, data: { isEmailVerified: true } }),
   ]);
 
-  if (user) {
-    const mainVendor = user.vendors[0];
-    void sendWelcomeEmail(user.email, user.name, user.role, mainVendor?.businessName ?? undefined, mainVendor?.category);
-    void recordOnboardingEvent(user.id, user.role, 'EMAIL_VERIFIED');
-    if (user.role === 'RIDER') {
-      await claimFleetInvite({ id: user.id, email: user.email }).catch((err) =>
-        recordError('auth', 'Fleet invite claim failed', err, { userId: user.id }),
-      );
-    }
+  if (!user) return apiResponse.success(res, 'Email verified successfully.');
+
+  const mainVendor = user.vendors[0];
+  void sendWelcomeEmail(user.email, user.name, user.role, mainVendor?.businessName ?? undefined, mainVendor?.category);
+  void recordOnboardingEvent(user.id, user.role, 'EMAIL_VERIFIED');
+  if (user.role === 'RIDER') {
+    await claimFleetInvite({ id: user.id, email: user.email }).catch((err) =>
+      recordError('auth', 'Fleet invite claim failed', err, { userId: user.id }),
+    );
   }
 
-  return apiResponse.success(res, 'Email verified successfully.');
+  // Sign the person straight in: they just proved they own the address, and sending a new
+  // customer back to a login form after sign-up loses many of them. Only self-signup roles;
+  // staff accounts keep signing in with their password.
+  if (!user.isActive || !SELF_SIGNUP_ROLES.has(user.role)) {
+    return apiResponse.success(res, 'Email verified successfully.');
+  }
+  const activeRole = await resolveLoginRole(user);
+  const accessToken = generateAccessToken({ userId: user.id, role: activeRole });
+  const refreshToken = generateRefreshToken({ userId: user.id, role: activeRole });
+  await prisma.user.update({ where: { id: user.id }, data: { refreshToken: hashRefreshToken(refreshToken) } });
+  const approvalStatus = await resolveApprovalStatus(user.id, activeRole);
+  void recordSmoisAuthEvent(req, user, 'AUTH_LOGIN');
+
+  return apiResponse.success(res, 'Email verified successfully.', {
+    user: { ...buildUserPayload(user), role: activeRole, ...(approvalStatus !== undefined ? { approvalStatus } : {}) },
+    accessToken,
+    refreshToken,
+  });
 });
 
 export const resendOtp = catchAsync(async (req: Request, res: Response) => {

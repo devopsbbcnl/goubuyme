@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/api';
+import { useAuth } from '@/context/AuthContext';
+import { resolveVendorRoute } from '@/services/vendorGate';
 
 function VerifyOtpContent() {
   const router = useRouter();
@@ -12,6 +14,10 @@ function VerifyOtpContent() {
   const toast = useToast();
   const userId = searchParams.get('userId') ?? '';
   const email = searchParams.get('email') ?? '';
+  // Only same-site paths, so the link can't bounce someone to another site.
+  const rawNext = searchParams.get('next') ?? '';
+  const next = rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : '/home';
+  const { login } = useAuth();
 
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
   const [loading, setLoading] = useState(false);
@@ -39,9 +45,26 @@ function VerifyOtpContent() {
     if (code.length < 6) { setErr('Enter all 6 digits.'); return; }
     setErr(''); setLoading(true);
     try {
-      await api.post('/auth/verify-otp', { userId, otp: code });
-      toast('Email verified! Please sign in.', 'success');
-      router.replace('/login');
+      const { data } = await api.post('/auth/verify-otp', { userId, otp: code });
+      const u = data?.data?.user;
+      if (!u) {
+        // Staff accounts aren't signed in by a code; they use the login form.
+        toast('Email verified! Please sign in.', 'success');
+        router.replace(`/login?next=${encodeURIComponent(next)}`);
+        return;
+      }
+      login({
+        id: u.id, name: u.name, email: u.email,
+        phone: u.phone, avatar: u.avatar, avatarPosition: u.avatarPosition,
+        role: u.role?.toLowerCase() ?? null,
+        approvalStatus: u.approvalStatus,
+      });
+      toast("Email verified! You're signed in.", 'success');
+      const role = u.role?.toLowerCase();
+      if (role === 'vendor') router.replace(await resolveVendorRoute());
+      else if (role === 'rider') router.replace('/rider');
+      else if (role === 'logistics_company') router.replace('/company');
+      else router.replace(next);
     } catch (e: any) {
       setErr(e?.response?.data?.message ?? 'Invalid or expired OTP.');
     } finally { setLoading(false); }
