@@ -631,23 +631,23 @@ model PayoutAccount {
 }
 
 model Offer {
-  id          String            @id @default(uuid())
-  title       String
-  description String?
-  imageUrl    String?
-  code        String?           @unique
-  discount    Float
-  isPercent   Boolean           @default(true)
-  minOrder    Float             @default(0)
-  vendorId    String?
-  expiresAt   DateTime?
-  isActive    Boolean           @default(true)
+  id             String            @id @default(uuid())
+  title          String
+  description    String?
+  imageUrl       String?
+  code           String?           @unique
+  discount       Float
+  isPercent      Boolean           @default(true)
+  minOrder       Float             @default(0)
+  vendorId       String?
+  expiresAt      DateTime?
+  isActive       Boolean           @default(true)
   /// Only customers who have never had a paid or delivered order can use it.
-  firstOrderOnly Boolean        @default(false)
+  firstOrderOnly Boolean           @default(false)
   /// Shown on the website (landing hero, shop top bar, sign-up). At most one offer is featured.
-  isFeatured  Boolean           @default(false)
-  createdAt   DateTime          @default(now())
-  redemptions OfferRedemption[]
+  isFeatured     Boolean           @default(false)
+  createdAt      DateTime          @default(now())
+  redemptions    OfferRedemption[]
 
   @@map("offers")
 }
@@ -4825,4 +4825,25 @@ model PwmSuccessor {
 
   @@unique([positionId, employeeId])
   @@map("pwm_successors")
+}
+
+/// A running or finished "Explain these numbers" summary in admin analytics. Kept in the DB (not
+/// memory) because the backend can run several instances: the page polls whichever one answers.
+/// Rows are deleted 15 minutes after they're created.
+model AnalyticsSummaryJob {
+  id        String   @id @default(uuid())
+  userId    String
+  page      String
+  /// RUNNING | DONE | FAILED
+  status    String   @default("RUNNING")
+  /// The finished summary (DONE) — deleted with the row.
+  result    Json?
+  /// Why it failed, in words an admin can act on (FAILED).
+  message   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("analytics_summary_jobs")
 }
