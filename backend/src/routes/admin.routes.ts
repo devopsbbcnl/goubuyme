@@ -48,7 +48,7 @@ import {
   listAgents, updateAgent, listSuggestions, approveAgentSuggestion, rejectAgentSuggestion,
 } from '../controllers/agents.controller';
 import { updateAgentSchema, rejectSuggestionSchema } from '../validators/agents.validator';
-import { getOnboardingFunnel, getStuckUsers, getOnboardingEventFunnel, summarizeAnalyticsPage } from '../controllers/analytics.controller';
+import { getOnboardingFunnel, getStuckUsers, getOnboardingEventFunnel, summarizeAnalyticsPage, getAnalyticsSummaryJob } from '../controllers/analytics.controller';
 import { getUsageOverview, getUsageFunnel, getUsageRetention, listAppEvents, getEventCatalog } from '../controllers/appEvent.controller';
 import { createOffer, updateOffer, listAdminOffers } from '../controllers/offer.controller';
 import {
@@ -93,6 +93,7 @@ router.get('/analytics/event-funnel', ...readAuth, getOnboardingEventFunnel);
 router.get('/analytics/stuck-users', ...readAuth, getStuckUsers);
 // Plain-language AI read-out of the figures an analytics page is showing (rate-limited per admin per day)
 router.post('/analytics/ai-summary', ...readAuth, summarizeAnalyticsPage);
+router.get('/analytics/ai-summary/:jobId', ...readAuth, getAnalyticsSummaryJob);
 
 // App usage analytics (AppEvent stream)
 router.get('/analytics/usage/overview', ...readAuth, getUsageOverview);
