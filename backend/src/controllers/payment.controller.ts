@@ -18,6 +18,17 @@ import { getPrimaryClientUrl } from '../utils/clientUrl';
 const PAYSTACK_BASE = 'https://api.paystack.co';
 const secret = () => process.env.PAYSTACK_SECRET_KEY as string;
 
+
+/**
+ * Naira paid towards the order, from a Paystack transaction. With "pass fees to customer" on,
+ * `amount` includes Paystack's fee, which GoBuyMe never receives; `requested_amount` is the
+ * order amount before it. Using that keeps late-payment store credit to what GoBuyMe got.
+ */
+const orderAmountPaid = (tx: { amount?: unknown; requested_amount?: unknown }): number | null => {
+  const kobo = typeof tx.requested_amount === 'number' && tx.requested_amount > 0 ? tx.requested_amount : tx.amount;
+  return typeof kobo === 'number' ? kobo / 100 : null;
+};
+
 export const initializePayment = catchAsync(async (req: AuthRequest, res: Response) => {
   const { orderId, email, amount, callback_url, metadata } = req.body;
 
@@ -117,7 +128,7 @@ export const verifyPayment = catchAsync(async (req: AuthRequest, res: Response) 
   }
 
   if (order) {
-    const amountPaid = typeof data.data.amount === 'number' ? data.data.amount / 100 : null;
+    const amountPaid = orderAmountPaid(data.data);
     const outcome = await settleSuccessfulPayment({ orderId: order.id, reference, amountPaid, via: 'verify' });
 
     if (outcome === 'amount_mismatch' || outcome === 'reference_in_use') {
@@ -198,7 +209,7 @@ export const handleWebhook = async (req: Request, res: Response) => {
       const outcome = await settleSuccessfulPayment({
         orderId: order.id,
         reference: data.reference,
-        amountPaid: typeof data.amount === 'number' ? data.amount / 100 : null,
+        amountPaid: orderAmountPaid(data),
         via: 'webhook',
       });
       if (outcome === 'amount_mismatch' || outcome === 'reference_in_use') {

@@ -4,7 +4,7 @@ import {
   getAddresses, addAddress, updateAddress, deleteAddress,
   getOrders, getOrderById,
   getFavorites, toggleFavorite,
-  getReferral,
+  getReferral, getStoreCredit,
   geocodeAddress,
 } from '../controllers/customer.controller';
 import { verifyToken } from '../middleware/auth.middleware';
@@ -37,6 +37,7 @@ router.post('/favorites/:vendorId',  ...auth, toggleFavorite);
 router.delete('/favorites/:vendorId',...auth, toggleFavorite);
 
 router.get('/referral',              ...auth, getReferral);
+router.get('/store-credit',          ...auth, getStoreCredit);
 router.get('/geocode',               ...authAny, geocodeAddress);
 
 export default router;

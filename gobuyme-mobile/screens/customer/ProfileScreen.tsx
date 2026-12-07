@@ -1,12 +1,13 @@
 import { PositionedImage } from '@/components/ui/PositionedImage';
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { RoleSwitcher } from '@/components/RoleSwitcher';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
 } from 'react-native';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
+import api from '@/services/api';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomNav } from '@/components/layout/BottomNav';
@@ -22,6 +23,7 @@ const MENU_ITEMS: MenuItem[] = [
   { icon: '🔁', label: 'Switch Experience', sub: 'Vendor or rider mode, same account' },
   { icon: '📦', label: 'My Orders',        sub: 'View order history',        route: '/orders' },
   { icon: '📍', label: 'Saved Addresses',   sub: 'Home, Work, and more',      route: '/saved-addresses' },
+  { icon: '💳', label: 'Store Credit',      sub: 'Balance and history',       route: '/store-credit' },
   { icon: '🔔', label: 'Notifications',     sub: 'Inbox & alerts',             route: '/notifications' },
   { icon: '🎁', label: 'Offers & Promos',   sub: 'Available deals',           route: '/offers-promos' },
   { icon: '⭐', label: 'Rate the App',      sub: 'Leave a review',            route: '/rate-app' },
@@ -35,6 +37,14 @@ export default function ProfileScreen() {
   const insets = useSafeAreaInsets();
   const { user, logout } = useAuth();
   const [switcherOpen, setSwitcherOpen] = useState(false);
+  const [creditBalance, setCreditBalance] = useState(0);
+
+  // Refreshed whenever the profile comes into view, so a new refund shows up straight away.
+  useFocusEffect(useCallback(() => {
+    api.get('/store-credit', { params: { limit: 1 } })
+      .then(res => setCreditBalance(res.data.data?.balance ?? 0))
+      .catch(() => {});
+  }, []));
 
   const handleItem = (item: MenuItem) => {
     if (item.label === 'Switch Experience') {
@@ -103,7 +113,11 @@ export default function ProfileScreen() {
                   {item.label}
                 </Text>
                 {item.sub && (
-                  <Text style={[styles.menuSub, { color: T.textSec }]}>{item.sub}</Text>
+                  <Text style={[styles.menuSub, { color: item.route === '/store-credit' && creditBalance > 0 ? T.primary : T.textSec }]}>
+                    {item.route === '/store-credit' && creditBalance > 0
+                      ? `₦${creditBalance.toLocaleString('en-NG', { maximumFractionDigits: 2 })} available`
+                      : item.sub}
+                  </Text>
                 )}
               </View>
               {item.label !== 'Sign Out' && (

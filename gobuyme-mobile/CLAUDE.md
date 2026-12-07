@@ -195,6 +195,16 @@ EXPO_PUBLIC_CLOUDINARY_CLOUD_NAME=<your_cloudinary_cloud_name>
 **Important:** Use the machine's LAN IP (e.g. `192.168.0.187`), NOT `localhost`.
 Android devices/emulators cannot reach `localhost` on the dev machine.
 
+## Over-the-air updates (EAS Update, from 1.0.7)
+- Builds listen on the channel of their `eas.json` profile (`production`, `preview`, `development`).
+  Update URL + `runtimeVersion` live in `app.json` **and** in the committed `android/` files
+  (`AndroidManifest.xml`, `res/values/strings.xml`), which EAS uses as-is when the folder exists. Keep both in step.
+- Publish with `npm run update:production -- "what changed"` (or `update:preview`), never a bare `eas update`:
+  the script loads the profile's `EXPO_PUBLIC_*` values from `eas.json`, otherwise the local `.env` (LAN IP) ships.
+- JS/asset changes only. A native change (new native library, permission, plugin, icon/splash, SDK upgrade)
+  needs a store build **and** a new `runtimeVersion` in both places, or old binaries get code they can't run.
+- Every update still needs release notes (admin app-version settings), like a store release.
+
 ## MapLibre / Expo Go compatibility
 MapLibre v11 requires a native build — its codegen native component specs crash the
 Metro bundler in Expo Go. `metro.config.js` auto-detects the situation:

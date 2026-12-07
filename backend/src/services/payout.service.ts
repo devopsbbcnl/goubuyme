@@ -3,7 +3,8 @@ import logger from '../utils/logger';
 import { recordError } from '../utils/recordError';
 import { PayoutStatus } from '@prisma/client';
 import { notifyUser } from './notification.service';
-import { initiateTransfer } from './paystack.service';
+import { initiateTransfer, getNgnBalance } from './paystack.service';
+import { sendTelegramAlert } from './telegram.service';
 
 const RIDER_NET_CUT = parseFloat(process.env.RIDER_NET_CUT || '0.85');
 const RIDER_PLATFORM_CUT = parseFloat(process.env.RIDER_PLATFORM_CUT || '0.15');
@@ -14,8 +15,41 @@ export const calcRiderEarning = (deliveryFee: number) => ({
   netAmount: Math.round(deliveryFee * RIDER_NET_CUT * 100) / 100,
 });
 
+/**
+ * Warn before paying out when the Paystack balance can't cover what is owed. The same-day batch
+ * runs before that day's card payments settle into the balance, so it relies on a buffer.
+ * The batch still runs: transfers go out until the money runs short and the rest are marked FAILED.
+ */
+const checkBalanceCoversBatch = async (): Promise<void> => {
+  try {
+    const [riders, vendors, balance] = await Promise.all([
+      prisma.earning.aggregate({ where: { payoutStatus: PayoutStatus.PENDING }, _sum: { netAmount: true } }),
+      prisma.vendorPayout.aggregate({ where: { payoutStatus: PayoutStatus.PENDING }, _sum: { netAmount: true } }),
+      getNgnBalance(),
+    ]);
+    const owed = (riders._sum.netAmount ?? 0) + (vendors._sum.netAmount ?? 0);
+    logger.info(`Payout batch: owed ₦${owed.toLocaleString()}, Paystack balance ₦${balance.toLocaleString()}`);
+    if (owed > balance) {
+      const short = owed - balance;
+      logger.warn(`Payout batch: balance short by ₦${short.toLocaleString()}`);
+      void sendTelegramAlert(
+        `⚠️ <b>Payout batch is short</b>
+Owed to vendors and riders: ₦${owed.toLocaleString()}
+Paystack balance: ₦${balance.toLocaleString()}
+Short by: ₦${short.toLocaleString()}
+
+Top up the Paystack balance; transfers that fail are marked FAILED in admin Payouts and can be re-run.`,
+      );
+    }
+  } catch (err) {
+    // A failed check must not stop people being paid.
+    recordError('payout', 'Balance check before payout batch failed', err);
+  }
+};
+
 export const runPayoutBatch = async (): Promise<void> => {
   logger.info('Payout batch started');
+  await checkBalanceCoversBatch();
 
   try {
     // ── Rider payouts (one batch + one Paystack transfer per rider) ────────────

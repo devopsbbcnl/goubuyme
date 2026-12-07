@@ -62,19 +62,19 @@ export const FAQ_FOR_ROLE: Record<Exclude<UserRole, null>, Array<{ q: string; a:
     { q: 'How do refunds and store credit work?', a: 'Approved refunds are added as GoBuyMe store credit, which is used automatically on your next order.' },
   ],
   vendor: [
-    { q: 'When are payouts sent?', a: 'Payouts for delivered orders are processed daily at 11:30 AM to your saved bank account.' },
+    { q: 'When are payouts sent?', a: 'Orders delivered before 7 PM are paid out the same evening to your saved bank account.' },
     { q: 'How do I pause orders?', a: 'Use the open/closed toggle on your dashboard, or set temporary closures in Business Hours.' },
     { q: 'A rider hasn\'t picked up an order', a: 'Open a request about that order and we\'ll reassign or chase the rider.' },
   ],
   rider: [
-    { q: 'When do I get paid?', a: 'You keep 85% of each delivery fee. Earnings are paid out daily at 11:30 AM.' },
+    { q: 'When do I get paid?', a: 'You keep 85% of each delivery fee. Earnings are paid out the same day, at 7 PM.' },
     { q: 'The vendor isn\'t ready', a: 'Message support from the active delivery so we can contact the vendor and note the delay.' },
     { q: 'I had a problem during a delivery', a: 'Open a request about the order with as much detail as you can, and we\'ll follow up quickly.' },
   ],
   logistics_company: [
     { q: 'How do I add riders to my fleet?', a: 'Open Fleet and invite each rider by email. They join automatically when they sign up or sign in as a rider with that email. Invites last 14 days.' },
     { q: 'Why can my riders not take jobs?', a: 'Your riders can only work while your company is approved. If your company is pending or suspended, contact support.' },
-    { q: 'How do my riders get paid?', a: 'Each rider keeps being paid directly for their deliveries. Earnings are paid out daily at 11:30 AM.' },
+    { q: 'How do my riders get paid?', a: 'Each rider keeps being paid directly for their deliveries. Earnings are paid out the same day, at 7 PM.' },
   ],
 };
 

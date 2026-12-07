@@ -13,7 +13,7 @@ import * as Location from 'expo-location';
 import { useTheme } from '@/context/ThemeContext';
 import { useAddress, AddressType, Address } from '@/context/AddressContext';
 import { geocodeAddress, reverseGeocode } from '@/services/geocoding';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CenteredKeyboardModal } from '@/components/ui/CenteredKeyboardModal';
@@ -29,8 +29,9 @@ const TYPE_LABELS: AddressType[] = ['home', 'work', 'other'];
 export default function SavedAddressesScreen() {
 	const { theme: T } = useTheme();
 	const insets = useSafeAreaInsets();
-	const { addresses, addAddress, updateAddress, deleteAddress, setDefault } =
+	const { addresses, addAddress, updateAddress, deleteAddress, setDefault, selectAddress } =
 		useAddress();
+	const { from } = useLocalSearchParams<{ from?: string }>();
 
 	const [modalVisible, setModalVisible] = useState(false);
 	const [editing, setEditing] = useState<Address | null>(null);
@@ -176,7 +177,14 @@ export default function SavedAddressesScreen() {
 			if (editing) {
 				await updateAddress(editing.id, payload);
 			} else {
-				await addAddress(payload);
+				const created = await addAddress(payload);
+				// Opened from checkout: use the new address and go straight back to paying.
+				if (from === 'checkout') {
+					selectAddress(created.id);
+					setModalVisible(false);
+					router.back();
+					return;
+				}
 			}
 			setModalVisible(false);
 		} catch {

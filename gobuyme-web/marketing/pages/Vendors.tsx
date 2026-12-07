@@ -14,7 +14,7 @@ const burger = "/marketing/sticker-burger.png";
 
 const perks = [
   { icon: "🔥", title: "0% setup fee", body: "Free onboarding for your first 90 days. No card. No catch." },
-  { icon: "💸", title: "Daily payouts", body: "Cash settles to your bank every morning. No weekly waits." },
+  { icon: "💸", title: "Daily payouts", body: "Paid to your bank the same evening. No weekly waits." },
   { icon: "📈", title: "Built-in marketing", body: "Promo engine, loyalty stamps & in-app placements that move units." },
   { icon: "📊", title: "Live dashboard", body: "See orders, top items & customer repeat rate in real time." },
   { icon: "🛵", title: "Our riders, your store", body: "We dispatch — you cook. No fleet headache." },

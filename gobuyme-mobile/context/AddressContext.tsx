@@ -29,7 +29,7 @@ type AddressCtx = {
   // for this before firing, otherwise they can hit a stale AsyncStorage-cached id from
   // before the list synced and get a false "not found" from the backend.
   ready: boolean;
-  addAddress: (a: AddressInput) => Promise<void>;
+  addAddress: (a: AddressInput) => Promise<Address>;
   updateAddress: (id: string, patch: AddressPatch) => Promise<void>;
   deleteAddress: (id: string) => Promise<void>;
   setDefault: (id: string) => Promise<void>;
@@ -41,7 +41,7 @@ const AddressContext = createContext<AddressCtx>({
   selectedId: null,
   selected: null,
   ready: false,
-  addAddress: async () => {},
+  addAddress: async () => { throw new Error('AddressProvider missing'); },
   updateAddress: async () => {},
   deleteAddress: async () => {},
   setDefault: async () => {},
@@ -188,6 +188,7 @@ export function AddressProvider({ children }: { children: React.ReactNode }) {
 
     await persistLocal(updated);
     if (isFirst) setSelectedId(next.id);
+    return next;
   };
 
   const updateAddress = async (id: string, patch: AddressPatch) => {

@@ -5,13 +5,14 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { useAuth } from '@/context/AuthContext';
 import { useCart } from '@/context/CartContext';
+import AddressFormModal from '@/components/address/AddressFormModal';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/api';
 import { track } from '@/services/analytics';
 import { trackAdEvent, rememberPendingPurchase } from '@/services/marketingTags';
 import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
 
-interface Address { id: string; label: string; street: string; city: string; }
+interface Address { id: string; label: string; address: string; city: string; }
 
 // ── Password rules ────────────────────────────────────────────────────────────
 const PW_RULES = [
@@ -377,6 +378,9 @@ function CheckoutContent() {
 
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [selectedAddr, setSelectedAddr] = useState('');
+  // Adding an address happens here, in a modal, so a first-time customer never leaves checkout.
+  const [addingAddress, setAddingAddress] = useState(false);
+  const [addressesLoaded, setAddressesLoaded] = useState(false);
   // Backend's PaymentMethod enum has no generic "PAYSTACK" value — CARD is what's stored
   // when payment goes through Paystack's hosted checkout (as this flow always does).
   const payMethod = 'CARD';
@@ -388,6 +392,15 @@ function CheckoutContent() {
   useEffect(() => {
     setPhone(user?.phone ?? '');
   }, [user?.phone]);
+
+  // Shown in the summary so the customer sees their credit being used before they pay.
+  const [creditBalance, setCreditBalance] = useState(0);
+  useEffect(() => {
+    if (!user) { setCreditBalance(0); return; }
+    api.get('/store-credit', { params: { limit: 1 } })
+      .then(r => setCreditBalance(r.data.data?.balance ?? 0))
+      .catch(() => setCreditBalance(0));
+  }, [user]);
 
   // Once per checkout visit. The cart loads asynchronously on a hard refresh, so wait
   // for items to arrive instead of firing (or skipping) on the first empty render.
@@ -419,7 +432,7 @@ function CheckoutContent() {
         const list = r.data.data ?? [];
         setAddresses(list);
         if (list.length) setSelectedAddr(list[0].id);
-      }).catch(() => {});
+      }).catch(() => {}).finally(() => setAddressesLoaded(true));
     }
   }, [user]);
 
@@ -514,6 +527,9 @@ function CheckoutContent() {
   const effectiveDelivery = deliveryIsFree ? 0 : (deliveryFee ?? 0);
   const promoSubtotalDiscount = promo?.subtotalDiscount ?? 0;
   const grandTotal = totalAmount + effectiveDelivery - promoSubtotalDiscount;
+  // The backend spends all available credit automatically, up to the order total.
+  const creditToApply = deliveryFee !== null ? Math.min(creditBalance, grandTotal) : 0;
+  const amountDue = grandTotal - creditToApply;
 
   if (authLoading) return null;
 
@@ -549,17 +565,43 @@ function CheckoutContent() {
                 <div className="card card-pad">
                   <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 16 }}>📍 Delivery Address</h3>
                   {addresses.length === 0 ? (
-                    <p className="muted" style={{ fontSize: 14 }}>No saved addresses. <a href="/profile/addresses" style={{ color: 'var(--brand)' }}>Add one →</a></p>
+                    addressesLoaded && (
+                      <div>
+                        <p className="muted" style={{ fontSize: 14, marginBottom: 12 }}>Where should we deliver your order?</p>
+                        <button className="btn btn-primary" onClick={() => setAddingAddress(true)}>+ Add delivery address</button>
+                      </div>
+                    )
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                       {addresses.map(a => (
                         <label key={a.id} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', cursor: 'pointer', padding: 14, borderRadius: 'var(--r)', border: `1.5px solid ${selectedAddr === a.id ? 'var(--brand)' : 'var(--line)'}`, background: selectedAddr === a.id ? 'var(--brand-tint)' : 'var(--surface)' }}>
                           <input type="radio" name="addr" value={a.id} checked={selectedAddr === a.id} onChange={() => setSelectedAddr(a.id)} style={{ marginTop: 2 }} />
-                          <div><div style={{ fontWeight: 700, fontSize: 14 }}>{a.label}</div><div className="muted" style={{ fontSize: 13 }}>{a.street}, {a.city}</div></div>
+                          <div><div style={{ fontWeight: 700, fontSize: 14 }}>{a.label}</div><div className="muted" style={{ fontSize: 13 }}>{[a.address, a.city].filter(Boolean).join(', ')}</div></div>
                         </label>
                       ))}
+                      <button
+                        type="button"
+                        onClick={() => setAddingAddress(true)}
+                        style={{ alignSelf: 'flex-start', color: 'var(--brand)', fontWeight: 700, background: 'none', border: 'none', cursor: 'pointer', fontSize: 13, padding: 0 }}
+                      >
+                        + Add a new address
+                      </button>
                     </div>
                   )}
+                  <AddressFormModal
+                    open={addingAddress}
+                    onClose={() => setAddingAddress(false)}
+                    onSaved={(saved) => {
+                      setAddingAddress(false);
+                      // Select the new address straight away; that fetches the delivery fee.
+                      api.get('/addresses').then(r => {
+                        const list: Address[] = r.data.data ?? [];
+                        setAddresses(list);
+                        const pick = (saved && list.find(a => a.id === saved.id)) ?? list[list.length - 1];
+                        if (pick) setSelectedAddr(pick.id);
+                      }).catch(() => {});
+                    }}
+                  />
                 </div>
 
 <div className="card card-pad">
@@ -643,11 +685,17 @@ function CheckoutContent() {
                       {promoError ? <div style={{ fontSize: 12, color: 'var(--danger, #e5484d)', marginTop: 6 }}>{promoError}</div> : null}
                     </div>
                   )}
+                  {creditToApply > 0 && (
+                    <div className="between" style={{ marginBottom: 8 }}>
+                      <span className="muted">Store credit</span>
+                      <span style={{ fontWeight: 700, color: 'var(--success)' }}>−₦{creditToApply.toLocaleString()}</span>
+                    </div>
+                  )}
                   <div className="divider" />
                   <div className="between" style={{ marginBottom: 24 }}>
-                    <span style={{ fontWeight: 700 }}>Total</span>
+                    <span style={{ fontWeight: 700 }}>{creditToApply > 0 ? 'To pay' : 'Total'}</span>
                     <span style={{ fontWeight: 800, fontSize: 18, color: 'var(--brand)' }}>
-                      {deliveryFee !== null ? `₦${grandTotal.toLocaleString()}` : `₦${(totalAmount - promoSubtotalDiscount).toLocaleString()}`}
+                      {deliveryFee !== null ? `₦${amountDue.toLocaleString()}` : `₦${(totalAmount - promoSubtotalDiscount).toLocaleString()}`}
                     </span>
                   </div>
                 </>

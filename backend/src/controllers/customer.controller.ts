@@ -7,6 +7,7 @@ import { isHiddenFromViewer } from '../services/reviewAccess';
 import { priceCartLine } from '../services/cartPricing';
 import { forwardGeocodeVendorAddress } from '../services/geocoding.service';
 import { getPlatformSettings } from '../services/settings.service';
+import { describeCreditReason } from '../services/storeCredit.service';
 
 const getCustomerId = async (userId: string) => {
   const c = await prisma.customer.findUnique({ where: { userId }, select: { id: true } });
@@ -424,5 +425,49 @@ export const geocodeAddress = catchAsync(async (req: AuthRequest, res: Response)
     lat: result.lat,
     lng: result.lng,
     query: result.query,
+  });
+});
+
+// ─── Store credit ────────────────────────────────────────────────────────────
+
+// Balance plus history, newest first. Credit is spent automatically at checkout, so this is
+// read-only for the customer. `before` pages through older entries.
+export const getStoreCredit = catchAsync(async (req: AuthRequest, res: Response) => {
+  const userId = req.user!.userId;
+  const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 50);
+  const before = typeof req.query.before === 'string' ? new Date(req.query.before) : null;
+
+  const [user, rows] = await Promise.all([
+    prisma.user.findUnique({ where: { id: userId }, select: { storeCreditBalance: true, freeDeliveryCredits: true } }),
+    prisma.creditTransaction.findMany({
+      where: { userId, ...(before && !isNaN(before.getTime()) ? { createdAt: { lt: before } } : {}) },
+      orderBy: { createdAt: 'desc' },
+      take: limit + 1,
+      select: { id: true, type: true, amount: true, balanceAfter: true, reason: true, orderId: true, createdAt: true },
+    }),
+  ]);
+  if (!user) return apiResponse.error(res, 'User not found.', 404);
+
+  const page = rows.slice(0, limit);
+  const orderIds = [...new Set(page.map((t) => t.orderId).filter((id): id is string => !!id))];
+  const orders = orderIds.length
+    ? await prisma.order.findMany({ where: { id: { in: orderIds } }, select: { id: true, orderNumber: true } })
+    : [];
+  const orderNumber = new Map(orders.map((o) => [o.id, o.orderNumber]));
+
+  return apiResponse.success(res, 'Store credit fetched.', {
+    balance: user.storeCreditBalance,
+    freeDeliveryCredits: user.freeDeliveryCredits,
+    transactions: page.map((t) => ({
+      id: t.id,
+      type: t.type,
+      amount: t.amount,
+      balanceAfter: t.balanceAfter,
+      label: describeCreditReason(t.reason),
+      orderId: t.orderId,
+      orderNumber: t.orderId ? orderNumber.get(t.orderId) ?? null : null,
+      createdAt: t.createdAt,
+    })),
+    nextBefore: rows.length > limit ? page[page.length - 1].createdAt : null,
   });
 });

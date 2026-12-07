@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { Pagination } from '@/components/ui/Pagination';
 import { api } from '@/lib/api';
+import { AiSummaryCard } from '@/components/analytics/AiSummaryCard';
 
 type Role = 'VENDOR' | 'RIDER' | 'CUSTOMER';
 
@@ -211,6 +212,24 @@ export default function AnalyticsPage() {
           }}>{r.charAt(0) + r.slice(1).toLowerCase()}s</button>
         ))}
       </div>
+
+      {/* AI read-out of the figures below; resets when any filter changes */}
+      <AiSummaryCard
+        key={`${role}-${windowDays}-${funnelMode}-${stage}-${staleHours}`}
+        page="onboarding"
+        disabled={funnelLoading || usersLoading || funnel.length === 0}
+        getFigures={() => ({
+          role,
+          window: WINDOWS.find(w => w.days === windowDays)?.label ?? 'All time',
+          funnelMode,
+          cohortSize,
+          stages: funnel.map(s => ({
+            label: s.label, count: s.count, dropOffFromPrev: s.dropOffFromPrev,
+            pctOfTop: s.pctOfTop, medianHoursFromSignup: s.medianHoursFromSignup ?? null,
+          })),
+          stuck: activeStageMeta ? { stage: activeStageMeta.label, olderThanHours: staleHours, total } : null,
+        })}
+      />
 
       {/* Funnel */}
       <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: 4, padding: 20 }}>

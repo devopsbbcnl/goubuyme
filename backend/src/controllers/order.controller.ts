@@ -8,7 +8,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { calculateDeliveryFee } from '../services/pricing.service';
 import { calcVendorFee } from '../services/commission.service';
 import { applyFreeDelivery } from '../services/referral.service';
-import { issueCredit, applyCredit } from '../services/storeCredit.service';
+import { issueCredit, applyCredit, CreditChangedError } from '../services/storeCredit.service';
 import { isHiddenFromViewer } from '../services/reviewAccess';
 import { evaluatePromo } from '../services/offer.service';
 import { getPlatformSettings } from '../services/settings.service';
@@ -273,11 +273,17 @@ export const placeOrder = catchAsync(async (req: AuthRequest, res: Response) => 
 
   // Store credit is applied as a discount against what's actually charged; totalAmount stays
   // the full order value for accounting (vendor earnings, commission, etc. are unaffected).
-  const { amountApplied: creditApplied, remainingTotal: amountToCharge } = await applyCredit(customer.userId, totalAmount);
+  // Spent inside the order's transaction, so a failed order gives the credit back automatically.
+  let creditApplied = 0;
+  let amountToCharge = totalAmount;
 
   let order: any;
   try {
     order = await prisma.$transaction(async (tx) => {
+      const credit = await applyCredit(customer.userId, totalAmount, tx);
+      creditApplied = credit.amountApplied;
+      amountToCharge = credit.remainingTotal;
+
       for (const item of cart.items) {
         const stockUpdate = await tx.menuItem.updateMany({
           where: {
@@ -365,11 +371,19 @@ export const placeOrder = catchAsync(async (req: AuthRequest, res: Response) => 
         });
       }
 
+      // Link the credit spent to this order, so the customer's history can show which one.
+      if (credit.transactionId) {
+        await tx.creditTransaction.update({ where: { id: credit.transactionId }, data: { orderId: newOrder.id } });
+      }
+
       await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
 
       return newOrder;
     });
   } catch (err: any) {
+    if (err instanceof CreditChangedError) {
+      return apiResponse.error(res, 'Your store credit balance just changed. Please try placing the order again.', 409);
+    }
     if (typeof err?.message === 'string' && err.message.startsWith('INSUFFICIENT_STOCK:')) {
       const itemName = err.message.replace('INSUFFICIENT_STOCK:', '');
       return apiResponse.error(res, `${itemName} does not have enough stock.`, 400);
