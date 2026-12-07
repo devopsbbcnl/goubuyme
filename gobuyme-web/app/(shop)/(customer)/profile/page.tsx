@@ -135,6 +135,7 @@ export default function ProfilePage() {
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
   const [loadingAddresses, setLoadingAddresses] = useState(true);
+  const [creditBalance, setCreditBalance] = useState<number | null>(null);
 
   const [centerTab, setCenterTab] = useState<'orders' | 'addresses'>('orders');
 
@@ -161,6 +162,7 @@ export default function ProfilePage() {
     setIsDark(document.documentElement.getAttribute('data-mode') === 'dark');
     api.get('/orders').then(r => setOrders((r.data.data ?? []).slice(0, 6))).catch(() => {}).finally(() => setLoadingOrders(false));
     api.get('/addresses').then(r => setAddresses(r.data.data ?? [])).catch(() => {}).finally(() => setLoadingAddresses(false));
+    api.get('/store-credit', { params: { limit: 1 } }).then(r => setCreditBalance(r.data.data?.balance ?? 0)).catch(() => {});
   }, [user]);
 
   // null until loaded, so the switch never shows a guessed value.
@@ -617,6 +619,16 @@ export default function ProfilePage() {
                 <Link href="/profile/addresses" className="v-nav-item">
                   <IconPin />
                   <span style={{ flex: 1 }}>Saved Addresses</span>
+                  <IconChevronRight />
+                </Link>
+                <Link href="/profile/credits" className="v-nav-item">
+                  <span aria-hidden style={{ width: 18, textAlign: 'center' }}>💳</span>
+                  <span style={{ flex: 1 }}>Store Credit</span>
+                  {creditBalance !== null && creditBalance > 0 && (
+                    <span style={{ fontWeight: 800, color: 'var(--brand)', fontSize: 13 }}>
+                      ₦{creditBalance.toLocaleString('en-NG', { maximumFractionDigits: 2 })}
+                    </span>
+                  )}
                   <IconChevronRight />
                 </Link>
                 <Link href="/help" className="v-nav-item">

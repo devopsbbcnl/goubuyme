@@ -27,7 +27,7 @@ export default function RiderEarningsPage() {
       {data?.pendingPayout && data.pendingPayout > 0 ? (
         <div style={{ background: 'var(--brand-tint)', border: '1.5px solid var(--brand)', borderRadius: 'var(--r)', padding: 16, marginBottom: 24 }}>
           <div style={{ fontWeight: 800, color: 'var(--brand)' }}>💸 Payout Pending</div>
-          <div className="muted" style={{ fontSize: 13 }}>₦{data.pendingPayout.toLocaleString()} will be paid out today at 11:30 AM</div>
+          <div className="muted" style={{ fontSize: 13 }}>₦{data.pendingPayout.toLocaleString()} will be paid out in today's 7 PM payout</div>
         </div>
       ) : null}
 

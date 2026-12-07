@@ -61,7 +61,7 @@ npx prisma migrate dev  # apply pending migrations
 | Logging | Winston + Daily Rotate File |
 | Monitoring | Sentry v8 |
 | Push notifications | Expo Server SDK |
-| Scheduled jobs | node-cron (daily payout batch 11:30 AM) |
+| Scheduled jobs | node-cron (same-day payout batch 7 PM Lagos time) |
 
 ### Environment variables (`backend/.env`)
 
@@ -86,7 +86,7 @@ RIDER_NET_CUT=0.85
 PLATFORM_CUT=0.15
 COMMISSION_TIER_1_RATE=0.03
 COMMISSION_TIER_2_RATE=0.075
-PAYOUT_CRON_SCHEDULE="30 11 * * *"
+PAYOUT_CRON_SCHEDULE="0 19 * * *"
 DEFAULT_VENDOR_RADIUS_KM=10
 ```
 
@@ -132,7 +132,7 @@ Supporting: `Cart` · `CartItem` · `Address` · `VendorPromotion` · `VendorDoc
 
 - Rider cut: 85% of delivery fee per order
 - Platform cut: 15% of delivery fee
-- Daily batch job runs at 11:30 AM via node-cron
+- Same-day batch job runs at 7 PM Lagos time via node-cron (balance checked first)
 - `PayoutBatch` records aggregate daily payouts for vendors and riders
 
 ---
@@ -247,7 +247,7 @@ NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET=...
 ### Backend services
 - Commission calculation (TIER_1 3%, TIER_2 7.5%)
 - Delivery fee calculation by distance
-- Daily payout batch (node-cron 11:30 AM)
+- Same-day payout batch (node-cron 7 PM Lagos time)
 - Referral credits (free delivery for successful referrals)
 - Push notifications (Expo Server SDK)
 - Transactional email (Resend: welcome, OTP, notifications)

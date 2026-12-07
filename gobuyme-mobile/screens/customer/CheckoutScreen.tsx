@@ -77,6 +77,17 @@ export default function CheckoutScreen() {
   const promoSubtotalDiscount = promo?.subtotalDiscount ?? 0;
   const grandTotal = subtotal + (effectiveFee ?? 0) - promoSubtotalDiscount;
 
+  // The backend spends all available store credit automatically, up to the order total.
+  // Shown here so the customer sees it before paying.
+  const [creditBalance, setCreditBalance] = useState(0);
+  useEffect(() => {
+    api.get('/store-credit', { params: { limit: 1 } })
+      .then(res => setCreditBalance(res.data.data?.balance ?? 0))
+      .catch(() => setCreditBalance(0));
+  }, []);
+  const creditToApply = deliveryFee === null ? 0 : Math.min(creditBalance, grandTotal);
+  const amountDue = grandTotal - creditToApply;
+
   // Delivery fee, distance, and free-delivery eligibility are all computed server-side by the
   // same pricing engine `placeOrder` uses — this is a read-only preview (no referral credit is
   // consumed until the order is actually placed), kept in sync with checkout so the displayed
@@ -164,7 +175,7 @@ export default function CheckoutScreen() {
   const handlePay = async () => {
     if (addresses.length === 0) {
       Alert.alert('No delivery address', 'Please add a delivery address before placing your order.', [
-        { text: 'Add Address', onPress: () => router.push('/saved-addresses') },
+        { text: 'Add Address', onPress: () => router.push({ pathname: '/saved-addresses', params: { from: 'checkout' } } as never) },
         { text: 'Cancel', style: 'cancel' },
       ]);
       return;
@@ -337,7 +348,7 @@ export default function CheckoutScreen() {
           </TouchableOpacity>
         ) : (
           <TouchableOpacity
-            onPress={() => router.push('/saved-addresses')}
+            onPress={() => router.push({ pathname: '/saved-addresses', params: { from: 'checkout' } } as never)}
             style={[styles.addressCard, styles.addressCardEmpty, { backgroundColor: T.surface, borderColor: T.primary }]}
             activeOpacity={0.75}
           >
@@ -447,12 +458,18 @@ export default function CheckoutScreen() {
                 {promoError && <Text style={{ color: '#e5484d', fontSize: 12, marginTop: 6 }}>{promoError}</Text>}
               </View>
             )}
+            {creditToApply > 0 && (
+              <View style={styles.totalRow}>
+                <Text style={[styles.totalLabel, { color: T.textSec }]}>Store credit</Text>
+                <Text style={[styles.totalVal, { color: T.success, fontWeight: '700' }]}>−₦{creditToApply.toLocaleString()}</Text>
+              </View>
+            )}
             <View style={[styles.grandRow, { borderTopColor: T.border }]}>
-              <Text style={[styles.grandLabel, { color: T.text }]}>Total</Text>
+              <Text style={[styles.grandLabel, { color: T.text }]}>{creditToApply > 0 ? 'To pay' : 'Total'}</Text>
               {feeLoading || deliveryFee === null ? (
                 <Text style={[styles.grandValue, { color: T.textMuted }]}>—</Text>
               ) : (
-                <Text style={[styles.grandValue, { color: T.primary }]}>₦{grandTotal.toLocaleString()}</Text>
+                <Text style={[styles.grandValue, { color: T.primary }]}>₦{amountDue.toLocaleString()}</Text>
               )}
             </View>
           </View>
@@ -479,7 +496,9 @@ export default function CheckoutScreen() {
             <>
               <Ionicons name="lock-closed-outline" size={16} color="#fff" />
               <Text style={styles.payBtnText}>
-                {deliveryFee === null ? 'Select an address' : `Pay ₦${grandTotal.toLocaleString()}`}
+                {deliveryFee === null
+                  ? 'Select an address'
+                  : amountDue <= 0 ? 'Place order' : `Pay ₦${amountDue.toLocaleString()}`}
               </Text>
             </>
           )}
@@ -551,7 +570,7 @@ export default function CheckoutScreen() {
             </ScrollView>
 
             <TouchableOpacity
-              onPress={() => { setAddressPickerVisible(false); router.push('/saved-addresses'); }}
+              onPress={() => { setAddressPickerVisible(false); router.push({ pathname: '/saved-addresses', params: { from: 'checkout' } } as never); }}
               style={[styles.addRow, { borderColor: T.border }]}
               activeOpacity={0.75}
             >

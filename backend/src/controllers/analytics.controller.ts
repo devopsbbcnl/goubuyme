@@ -4,6 +4,8 @@ import { apiResponse } from '../utils/apiResponse';
 import { catchAsync } from '../utils/catchAsync';
 import { ApprovalStatus, OnboardingEventType, Prisma } from '@prisma/client';
 import { REAL_CUSTOMER } from '../services/roles.service';
+import { AuthRequest } from '../middleware/auth.middleware';
+import { summarizeAnalytics } from '../services/analyticsSummary.service';
 
 /**
  * Onboarding analytics — derived entirely from existing data (no event stream).
@@ -305,5 +307,22 @@ export const getOnboardingEventFunnel = catchAsync(async (req: Request, res: Res
     cohortSize: top,
     stages,
     generatedAt: new Date().toISOString(),
+  });
+});
+
+// ─── AI summary ("Explain these numbers") ────────────────────────────────────
+
+export const summarizeAnalyticsPage = catchAsync(async (req: AuthRequest, res: Response) => {
+  const page = req.body?.page;
+  if (page !== 'onboarding' && page !== 'app-usage') {
+    return apiResponse.error(res, 'Unknown analytics page.', 400);
+  }
+  const result = await summarizeAnalytics({ userId: req.user!.userId, page, data: req.body?.data, ip: req.ip });
+  if (!result.ok) return apiResponse.error(res, result.message, result.status);
+  return apiResponse.success(res, 'Summary ready.', {
+    summary: result.summary,
+    unverified: result.unverified,
+    remainingToday: result.remainingToday,
+    model: result.model,
   });
 });

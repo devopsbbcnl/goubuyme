@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import prisma from '../config/db';
 import { recordError } from '../utils/recordError';
 import { notifyUser } from './notification.service';
@@ -47,34 +48,70 @@ export const issueCredit = async (
   }
 };
 
+/** Thrown when the balance changed between reading and spending it (e.g. two checkouts at once). */
+export class CreditChangedError extends Error {
+  constructor() { super('CREDIT_CHANGED'); }
+}
+
+/**
+ * Spend up to `requestedAmount` of the user's credit. Call it with the checkout's transaction
+ * client so a failed order undoes the deduction too; on its own it would leave the customer
+ * short. The decrement only succeeds while the balance still covers it, so the same credit
+ * can't be spent twice by concurrent checkouts.
+ */
 export const applyCredit = async (
   userId: string,
   requestedAmount: number,
-): Promise<{ amountApplied: number; remainingTotal: number }> => {
-  if (requestedAmount <= 0) return { amountApplied: 0, remainingTotal: requestedAmount };
+  db: Prisma.TransactionClient = prisma,
+): Promise<{ amountApplied: number; remainingTotal: number; transactionId: string | null }> => {
+  const none = { amountApplied: 0, remainingTotal: requestedAmount, transactionId: null };
+  if (requestedAmount <= 0) return none;
 
-  const user = await prisma.user.findUnique({
+  const user = await db.user.findUnique({
     where: { id: userId },
     select: { storeCreditBalance: true },
   });
 
   const amountApplied = Math.min(user?.storeCreditBalance ?? 0, requestedAmount);
-  if (amountApplied <= 0) return { amountApplied: 0, remainingTotal: requestedAmount };
+  if (amountApplied <= 0) return none;
 
-  const updated = await prisma.user.update({
-    where: { id: userId },
+  const spent = await db.user.updateMany({
+    where: { id: userId, storeCreditBalance: { gte: amountApplied } },
     data: { storeCreditBalance: { decrement: amountApplied } },
   });
+  if (spent.count === 0) throw new CreditChangedError();
 
-  await prisma.creditTransaction.create({
+  const after = await db.user.findUnique({ where: { id: userId }, select: { storeCreditBalance: true } });
+  const txn = await db.creditTransaction.create({
     data: {
       userId,
       type: 'DEBIT',
       amount: amountApplied,
-      balanceAfter: updated.storeCreditBalance,
+      balanceAfter: after?.storeCreditBalance ?? 0,
       reason: 'CREDIT_APPLIED_AT_CHECKOUT',
     },
   });
 
-  return { amountApplied, remainingTotal: requestedAmount - amountApplied };
+  return { amountApplied, remainingTotal: requestedAmount - amountApplied, transactionId: txn.id };
+};
+
+// What the customer sees for each ledger entry. Admin and support credits carry the staff
+// member's own wording after the prefix, which is internal: show only the kind of credit.
+const REASON_LABELS: Record<string, string> = {
+  CUSTOMER_CANCEL_REFUND: 'Refund: you cancelled an order',
+  VENDOR_REJECT_REFUND: 'Refund: the store couldn’t take your order',
+  ORDER_AUTO_CANCEL_REFUND: 'Refund: order cancelled (no response from the store)',
+  ADMIN_CANCEL_REFUND: 'Refund: order cancelled by GoBuyMe',
+  ADMIN_GOODWILL: 'Goodwill credit from GoBuyMe',
+  LATE_PAYMENT_CREDIT: 'Payment arrived after the order closed',
+  UNPAID_ORDER_CREDIT_RESTORE: 'Credit returned: order not paid',
+  CREDIT_APPLIED_AT_CHECKOUT: 'Used on an order',
+};
+
+export const describeCreditReason = (reason: string): string => {
+  if (REASON_LABELS[reason]) return REASON_LABELS[reason];
+  const ticket = /^Support #(\d+):/.exec(reason);
+  if (ticket) return `Credit from support request #${ticket[1]}`;
+  if (reason.startsWith('Admin credit:')) return 'Credit from GoBuyMe';
+  return 'Store credit';
 };

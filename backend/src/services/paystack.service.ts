@@ -58,3 +58,10 @@ export const initiateTransfer = async (
   logger.info(`Paystack transfer initiated: ${data.data.transfer_code}`);
   return { transferCode: data.data.transfer_code as string, status: data.data.status as string };
 };
+
+/** Naira available in the Paystack balance that transfers are paid from. */
+export const getNgnBalance = async (): Promise<number> => {
+  const { data } = await axios.get(`${BASE}/balance`, { headers: headers() });
+  const ngn = (data.data as { currency: string; balance: number }[]).find((b) => b.currency === 'NGN');
+  return (ngn?.balance ?? 0) / 100; // kobo → naira
+};

@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { Pagination } from '@/components/ui/Pagination';
 import { api } from '@/lib/api';
+import { AiSummaryCard } from '@/components/analytics/AiSummaryCard';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -185,6 +186,32 @@ export default function AppUsagePage() {
           ))}
         </div>
       </div>
+
+      {/* AI read-out of the figures below; resets when the period, funnel or retention view changes */}
+      <AiSummaryCard
+        key={`${days}-${funnelKey}-${retentionKey}`}
+        page="app-usage"
+        disabled={overviewLoading || funnelLoading || retentionLoading || !overview}
+        getFigures={() => ({
+          windowDays: days,
+          totals: overview?.totals ?? {},
+          dailyActive: overview ? fillDays(overview.daily, days) : [],
+          topEvents: (overview?.topEvents ?? []).slice(0, 15).map(e => ({ event: label(e.name), count: e.count, people: e.actors })),
+          topScreens: (overview?.topScreens ?? []).slice(0, 15),
+          platforms: (overview?.platforms ?? []).map(p => ({ platform: p.platform, events: p.events, people: p.actors })),
+          funnel: funnel.length ? {
+            name: FUNNELS.find(f => f.key === funnelKey)?.label ?? funnelKey,
+            stages: funnel.map(st => ({
+              label: label(st.key), count: st.count, pctOfTop: st.pctOfTop, pctOfPrev: st.pctOfPrev,
+              dropOffFromPrev: st.dropOffFromPrev, medianMinutesFromPrev: st.medianMinutesFromPrev,
+            })),
+          } : null,
+          retention: cohorts.length ? {
+            name: RETENTION_MODES.find(r => r.key === retentionKey)?.label ?? retentionKey,
+            cohorts: cohorts.slice(0, 12).map(c => ({ weekStarting: c.cohort.slice(0, 10), size: c.size, activeByWeek: c.weeks.slice(0, 12) })),
+          } : null,
+        })}
+      />
 
       {/* KPIs */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
