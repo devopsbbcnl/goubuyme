@@ -5,7 +5,7 @@ import { catchAsync } from '../utils/catchAsync';
 import { ApprovalStatus, OnboardingEventType, Prisma } from '@prisma/client';
 import { REAL_CUSTOMER } from '../services/roles.service';
 import { AuthRequest } from '../middleware/auth.middleware';
-import { summarizeAnalytics } from '../services/analyticsSummary.service';
+import { startSummaryJob, getSummaryJob } from '../services/analyticsSummary.service';
 
 /**
  * Onboarding analytics — derived entirely from existing data (no event stream).
@@ -317,12 +317,23 @@ export const summarizeAnalyticsPage = catchAsync(async (req: AuthRequest, res: R
   if (page !== 'onboarding' && page !== 'app-usage') {
     return apiResponse.error(res, 'Unknown analytics page.', 400);
   }
-  const result = await summarizeAnalytics({ userId: req.user!.userId, page, data: req.body?.data, ip: req.ip });
-  if (!result.ok) return apiResponse.error(res, result.message, result.status);
+  // Starts the summary and answers at once; the page polls GET /analytics/ai-summary/:jobId.
+  const started = await startSummaryJob({ userId: req.user!.userId, page, data: req.body?.data, ip: req.ip });
+  if (!started.ok) return apiResponse.error(res, started.message, started.status);
+  return apiResponse.success(res, 'Summary started.', { jobId: started.jobId }, 202);
+});
+
+export const getAnalyticsSummaryJob = catchAsync(async (req: AuthRequest, res: Response) => {
+  const job = getSummaryJob(String(req.params.jobId), req.user!.userId);
+  if (!job) return apiResponse.error(res, 'This summary has expired. Please run it again.', 404);
+  if (job.status === 'running') return apiResponse.success(res, 'Still working.', { status: 'running' });
+  const r = job.result;
+  if (!r.ok) return apiResponse.success(res, 'Summary failed.', { status: 'failed', message: r.message });
   return apiResponse.success(res, 'Summary ready.', {
-    summary: result.summary,
-    unverified: result.unverified,
-    remainingToday: result.remainingToday,
-    model: result.model,
+    status: 'done',
+    summary: r.summary,
+    unverified: r.unverified,
+    remainingToday: r.remainingToday,
+    model: r.model,
   });
 });

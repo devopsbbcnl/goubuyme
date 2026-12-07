@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import Anthropic from '@anthropic-ai/sdk';
 import Joi from 'joi';
 import prisma from '../config/db';
@@ -182,23 +183,76 @@ export type SummaryResult =
   | { ok: true; summary: AnalyticsSummary; unverified: string[]; remainingToday: number; model: string }
   | { ok: false; status: number; message: string };
 
-export async function summarizeAnalytics(input: {
-  userId: string;
-  page: AnalyticsPage;
-  data: unknown;
-  ip?: string;
-}): Promise<SummaryResult> {
-  if (!ENABLED()) return { ok: false, status: 503, message: 'AI summaries are not available right now.' };
+interface SummaryInput { userId: string; page: AnalyticsPage; data: unknown; ip?: string }
+type Prepared = { ok: true; input: SummaryInput; facts: Record<string, unknown>; used: number; limit: number };
+
+/** The quick checks (switched on, valid figures, daily limit), answered before any AI call. */
+async function prepare(input: SummaryInput): Promise<Prepared | { ok: false; status: number; message: string }> {
+  if (!ENABLED()) return { ok: false, status: 503, message: 'AI summaries are not set up on the server yet.' };
 
   const facts = cleanFacts(input.page, input.data);
   if (!facts) return { ok: false, status: 400, message: 'These figures could not be summarised.' };
 
   const limit = DAILY_LIMIT();
-  const used = await usedToday(input.userId);
+  const used = await usedToday(input.userId) + runningFor(input.userId);
   if (used >= limit) {
     return { ok: false, status: 429, message: `You have used your ${limit} AI summaries for today. The limit resets at midnight.` };
   }
+  return { ok: true, input, facts, used, limit };
+}
 
+/** Readable reason for an API failure, so admins (and whoever fixes it) know what to do. */
+const failureMessage = (err: unknown): string => {
+  if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) {
+    return 'The AI service rejected the server’s API key. Ask a super admin to check ANTHROPIC_API_KEY.';
+  }
+  if (err instanceof Anthropic.RateLimitError) return 'The AI service is busy. Please try again in a minute.';
+  if (err instanceof Anthropic.APIConnectionError) return 'The server could not reach the AI service. Please try again.';
+  return 'The AI summary failed. Please try again in a moment.';
+};
+
+export async function summarizeAnalytics(input: SummaryInput): Promise<SummaryResult> {
+  const prepared = await prepare(input);
+  return prepared.ok ? run(prepared) : prepared;
+}
+
+// ─── Background jobs ────────────────────────────────────────────────────────
+// A summary takes longer than the admin's hosting allows one request to run (Netlify answers
+// 502 after about 10 s), so the request starts a job and the page polls for the result.
+
+type Job = { userId: string; status: 'running' } | { userId: string; status: 'done'; result: SummaryResult };
+const jobs = new Map<string, Job & { createdAt: number }>();
+const JOB_TTL_MS = 15 * 60_000;
+
+const runningFor = (userId: string) =>
+  [...jobs.values()].filter((j) => j.userId === userId && j.status === 'running').length;
+
+const sweep = () => {
+  const cutoff = Date.now() - JOB_TTL_MS;
+  for (const [id, j] of jobs) if (j.createdAt < cutoff) jobs.delete(id);
+};
+
+/** Check the request now; if it passes, start the summary in the background and return its id. */
+export async function startSummaryJob(input: SummaryInput):
+  Promise<{ ok: true; jobId: string } | { ok: false; status: number; message: string }> {
+  sweep();
+  const prepared = await prepare(input);
+  if (!prepared.ok) return prepared;
+  const jobId = crypto.randomUUID();
+  jobs.set(jobId, { userId: input.userId, status: 'running', createdAt: Date.now() });
+  void run(prepared).then((result) => {
+    jobs.set(jobId, { userId: input.userId, status: 'done', result, createdAt: Date.now() });
+  });
+  return { ok: true, jobId };
+}
+
+/** A job's state, only for the admin who started it. Null when unknown, expired or not theirs. */
+export function getSummaryJob(jobId: string, userId: string): Job | null {
+  const job = jobs.get(jobId);
+  return job && job.userId === userId ? job : null;
+}
+
+async function run({ input, facts, used, limit }: Prepared): Promise<SummaryResult> {
   const started = Date.now();
   const model = STUB() ? 'stub' : MODEL();
   try {
@@ -233,6 +287,6 @@ export async function summarizeAnalytics(input: {
   } catch (err) {
     recordError('analyticsSummary', 'summary failed', err, { page: input.page });
     await log(input.userId, input.page, { status: 'ERROR', model, durationMs: Date.now() - started }, input.ip);
-    return { ok: false, status: 502, message: 'The AI summary failed. Please try again in a moment.' };
+    return { ok: false, status: 502, message: failureMessage(err) };
   }
 }

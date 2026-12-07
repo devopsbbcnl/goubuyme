@@ -38,12 +38,26 @@ export function AiSummaryCard({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<SummaryResponse['data'] | null>(null);
 
+  // The summary runs as a background job (it outlasts the hosting's per-request time limit):
+  // start it, then check every couple of seconds until it's done.
   const run = async () => {
     setLoading(true);
     setError(null);
     try {
-      const res = await api.post<SummaryResponse>('/admin/analytics/ai-summary', { page, data: getFigures() });
-      setResult(res.data);
+      const start = await api.post<{ data: { jobId: string } }>('/admin/analytics/ai-summary', { page, data: getFigures() });
+      const deadline = Date.now() + 3 * 60_000;
+      while (Date.now() < deadline) {
+        await new Promise(r => setTimeout(r, 2500));
+        const poll = await api.get<{ data: { status: 'running' } | { status: 'failed'; message: string } | ({ status: 'done' } & SummaryResponse['data']) }>(
+          `/admin/analytics/ai-summary/${start.data.jobId}`,
+        );
+        const d = poll.data;
+        if (d.status === 'running') continue;
+        if (d.status === 'failed') throw new Error(d.message);
+        setResult(d);
+        return;
+      }
+      throw new Error('The summary is taking too long. Please try again.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'The AI summary failed.');
     } finally {
