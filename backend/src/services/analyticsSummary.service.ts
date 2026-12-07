@@ -1,6 +1,7 @@
-import crypto from 'crypto';
+
 import Anthropic from '@anthropic-ai/sdk';
 import Joi from 'joi';
+import { Prisma } from '@prisma/client';
 import prisma from '../config/db';
 import logger from '../utils/logger';
 import { recordError } from '../utils/recordError';
@@ -194,7 +195,7 @@ async function prepare(input: SummaryInput): Promise<Prepared | { ok: false; sta
   if (!facts) return { ok: false, status: 400, message: 'These figures could not be summarised.' };
 
   const limit = DAILY_LIMIT();
-  const used = await usedToday(input.userId) + runningFor(input.userId);
+  const used = await usedToday(input.userId) + await runningFor(input.userId);
   if (used >= limit) {
     return { ok: false, status: 429, message: `You have used your ${limit} AI summaries for today. The limit resets at midnight.` };
   }
@@ -220,36 +221,50 @@ export async function summarizeAnalytics(input: SummaryInput): Promise<SummaryRe
 // A summary takes longer than the admin's hosting allows one request to run (Netlify answers
 // 502 after about 10 s), so the request starts a job and the page polls for the result.
 
-type Job = { userId: string; status: 'running' } | { userId: string; status: 'done'; result: SummaryResult };
-const jobs = new Map<string, Job & { createdAt: number }>();
+// Jobs live in the database, not memory: production runs more than one backend instance, and the
+// page's polls can reach a different one from the instance doing the work.
+type Job = { status: 'running' } | { status: 'done'; result: SummaryResult };
 const JOB_TTL_MS = 15 * 60_000;
+// A job still RUNNING after this long was lost (its instance restarted); report it as failed.
+const JOB_STALE_MS = 3 * 60_000;
 
-const runningFor = (userId: string) =>
-  [...jobs.values()].filter((j) => j.userId === userId && j.status === 'running').length;
+const runningFor = async (userId: string) =>
+  prisma.analyticsSummaryJob.count({
+    where: { userId, status: 'RUNNING', createdAt: { gte: new Date(Date.now() - JOB_STALE_MS) } },
+  });
 
-const sweep = () => {
-  const cutoff = Date.now() - JOB_TTL_MS;
-  for (const [id, j] of jobs) if (j.createdAt < cutoff) jobs.delete(id);
-};
+const sweep = () =>
+  prisma.analyticsSummaryJob.deleteMany({ where: { createdAt: { lt: new Date(Date.now() - JOB_TTL_MS) } } })
+    .catch((err) => recordError('analyticsSummary', 'job cleanup failed', err));
 
 /** Check the request now; if it passes, start the summary in the background and return its id. */
 export async function startSummaryJob(input: SummaryInput):
   Promise<{ ok: true; jobId: string } | { ok: false; status: number; message: string }> {
-  sweep();
+  void sweep();
   const prepared = await prepare(input);
   if (!prepared.ok) return prepared;
-  const jobId = crypto.randomUUID();
-  jobs.set(jobId, { userId: input.userId, status: 'running', createdAt: Date.now() });
-  void run(prepared).then((result) => {
-    jobs.set(jobId, { userId: input.userId, status: 'done', result, createdAt: Date.now() });
-  });
-  return { ok: true, jobId };
+  const job = await prisma.analyticsSummaryJob.create({ data: { userId: input.userId, page: input.page } });
+  void run(prepared).then((result) =>
+    prisma.analyticsSummaryJob.update({
+      where: { id: job.id },
+      data: result.ok
+        ? { status: 'DONE', result: result as unknown as Prisma.InputJsonValue }
+        : { status: 'FAILED', message: result.message },
+    }),
+  ).catch((err) => recordError('analyticsSummary', 'saving job result failed', err, { jobId: job.id }));
+  return { ok: true, jobId: job.id };
 }
 
 /** A job's state, only for the admin who started it. Null when unknown, expired or not theirs. */
-export function getSummaryJob(jobId: string, userId: string): Job | null {
-  const job = jobs.get(jobId);
-  return job && job.userId === userId ? job : null;
+export async function getSummaryJob(jobId: string, userId: string): Promise<Job | null> {
+  const job = await prisma.analyticsSummaryJob.findFirst({ where: { id: jobId, userId } });
+  if (!job) return null;
+  if (job.status === 'DONE' && job.result) return { status: 'done', result: job.result as unknown as SummaryResult };
+  if (job.status === 'FAILED') return { status: 'done', result: { ok: false, status: 502, message: job.message ?? 'The AI summary failed.' } };
+  if (Date.now() - job.createdAt.getTime() > JOB_STALE_MS) {
+    return { status: 'done', result: { ok: false, status: 502, message: 'The summary was interrupted. Please run it again.' } };
+  }
+  return { status: 'running' };
 }
 
 async function run({ input, facts, used, limit }: Prepared): Promise<SummaryResult> {

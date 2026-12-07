@@ -324,7 +324,7 @@ export const summarizeAnalyticsPage = catchAsync(async (req: AuthRequest, res: R
 });
 
 export const getAnalyticsSummaryJob = catchAsync(async (req: AuthRequest, res: Response) => {
-  const job = getSummaryJob(String(req.params.jobId), req.user!.userId);
+  const job = await getSummaryJob(String(req.params.jobId), req.user!.userId);
   if (!job) return apiResponse.error(res, 'This summary has expired. Please run it again.', 404);
   if (job.status === 'running') return apiResponse.success(res, 'Still working.', { status: 'running' });
   const r = job.result;
