@@ -4,6 +4,7 @@ import {
   getMe, updateProfile, forgotPassword, resetPassword, changePassword,
   verifyOtp, resendOtp, activationStatus, requestPasswordOtp, deleteAccount,
   socketTicket, getRoles, switchRole, addRole, sendPhoneVerificationCode, verifyPhoneCode,
+  startMfaEnrollment, confirmMfaEnrollment,
 } from '../controllers/auth.controller';
 import { exportMyData } from '../controllers/dataRights.controller';
 import { validate } from '../middleware/validate.middleware';
@@ -14,11 +15,15 @@ import {
   registerSchema, addRoleSchema, loginSchema, googleAuthSchema, appleAuthSchema, forgotPasswordSchema,
   resetPasswordSchema, refreshTokenSchema, verifyOtpSchema, resendOtpSchema,
   changePasswordSchema, deleteAccountSchema, sendPhoneOtpSchema, verifyPhoneOtpSchema,
+  mfaEnrollStartSchema, mfaEnrollConfirmSchema,
 } from '../validators/auth.validator';
 import mfaRoutes from './mfa.routes';
 
 const router = Router();
 
+// Admin 2FA enrolment: public, but only usable with the setup token /auth/login hands out.
+router.post('/mfa/enroll/start', authLimiter, validate(mfaEnrollStartSchema), startMfaEnrollment);
+router.post('/mfa/enroll/confirm', authLimiter, validate(mfaEnrollConfirmSchema), confirmMfaEnrollment);
 router.use('/mfa', mfaRoutes);
 
 router.post('/register', authLimiter, validate(registerSchema), register);

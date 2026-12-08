@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { BACKEND, setSessionCookies } from '@/lib/serverAuth';
 
-const BACKEND = process.env.BACKEND_API_URL ?? 'http://localhost:5000/api/v1';
-const ACCESS_TTL = 15 * 60; // 15 minutes — matches JWT_ACCESS_EXPIRES_IN
-
+// Passes { email, password, mfaCode? } through. Without tokens (2FA code needed, or 2FA not set up
+// yet) the backend's answer goes back to the page as-is, so it can show the next step.
 export async function POST(req: NextRequest) {
   const body = await req.json();
 
@@ -15,23 +15,8 @@ export async function POST(req: NextRequest) {
   const data = await upstream.json();
   if (!upstream.ok) return NextResponse.json(data, { status: upstream.status });
 
-  const { accessToken, refreshToken, user } = data.data as {
-    accessToken: string;
-    refreshToken: string;
-    user: object;
-  };
-
+  const { accessToken, refreshToken, user } = data.data as { accessToken: string; refreshToken: string; user: object };
   const res = NextResponse.json({ status: 'success', data: { user } });
-
-  const cookieOpts = {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === 'production',
-    sameSite: 'lax' as const,
-    path: '/',
-  };
-
-  res.cookies.set('admin_token', accessToken, { ...cookieOpts, maxAge: ACCESS_TTL });
-  res.cookies.set('admin_refresh', refreshToken, { ...cookieOpts, maxAge: 30 * 24 * 60 * 60 });
-
+  setSessionCookies(res, accessToken, refreshToken);
   return res;
 }

@@ -38,6 +38,9 @@ import { RIDER_APPROVAL_SELECT, claimFleetInvite, effectiveRiderApproval } from 
 import { BranchError, createBranchVendor } from '../services/branch.service';
 import { revokeManagerLogin } from '../services/branchAccess.service';
 import { recordSmoisAuthEvent } from '../services/smois/audit';
+import { mfaRequiredFor, signMfaSetupToken, readMfaSetupToken, checkTotp } from '../services/adminMfa.service';
+import { generateSecret, generateURI } from 'otplib';
+import * as QRCode from 'qrcode';
 import {
   SWITCHABLE_ROLES, canActAs, ensureCustomerProfile, getRoleStatuses, isSwitchableAccount, resolveLoginRole,
 } from '../services/roles.service';
@@ -377,6 +380,25 @@ export const login = catchAsync(async (req: Request, res: Response) => {
     ]);
   }
 
+  // Admin accounts need an authenticator code as well as the password.
+  if (mfaRequiredFor(user.role)) {
+    if (!user.mfaEnabled || !user.mfaSecret) {
+      return apiResponse.error(res, 'Two-factor sign-in is required for this account. Set it up to continue.', 403, [
+        { requiresMfaSetup: true, setupToken: signMfaSetupToken(user.id) },
+      ]);
+    }
+    const mfaCode = typeof req.body.mfaCode === 'string' ? req.body.mfaCode.trim() : '';
+    if (!mfaCode) {
+      return apiResponse.error(res, 'Enter the 6-digit code from your authenticator app.', 401, [{ requiresMfa: true }]);
+    }
+    if (!checkTotp(user.id, user.mfaSecret, mfaCode)) {
+      const { trackSuspiciousActivity } = await import('../services/auto-blocker.service');
+      await trackSuspiciousActivity(req.ip || '', 'failed_login', { email, reason: 'invalid_mfa_code' });
+      void recordSmoisAuthEvent(req, user, 'AUTH_LOGIN_FAILED', { reason: 'invalid_mfa_code' });
+      return apiResponse.error(res, 'That code is wrong or has expired. Enter the newest code from your app.', 401, [{ requiresMfa: true }]);
+    }
+  }
+
   // Multi-role accounts reopen the experience they last used.
   const activeRole = await resolveLoginRole(user);
   const accessToken = generateAccessToken({ userId: user.id, role: activeRole });
@@ -390,6 +412,73 @@ export const login = catchAsync(async (req: Request, res: Response) => {
 
   return apiResponse.success(res, 'Login successful.', {
     user: { ...buildUserPayload(user), role: activeRole, ...(approvalStatus !== undefined ? { approvalStatus } : {}) },
+    accessToken,
+    refreshToken,
+  });
+});
+
+// ── Admin two-factor enrolment (reached from /auth/login with a setup token) ──
+
+const loadSetupUser = async (setupToken: unknown) => {
+  const userId = typeof setupToken === 'string' ? readMfaSetupToken(setupToken) : null;
+  if (!userId) return null;
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user || !user.isActive || !mfaRequiredFor(user.role)) return null;
+  return user;
+};
+
+// POST /auth/mfa/enroll/start { setupToken }
+// Creates a new authenticator secret (not active yet) and emails a code to the account's address.
+export const startMfaEnrollment = catchAsync(async (req: Request, res: Response) => {
+  const user = await loadSetupUser(req.body.setupToken);
+  if (!user) return apiResponse.error(res, 'This setup link has expired. Sign in again.', 401);
+  if (user.mfaEnabled) return apiResponse.error(res, 'Two-factor sign-in is already set up. Sign in with your code.', 409);
+
+  const secret = generateSecret();
+  const otpAuthUrl = generateURI({ issuer: 'GoBuyMe Admin', label: user.email, secret });
+  const qrCode = await QRCode.toDataURL(otpAuthUrl);
+  await prisma.user.update({ where: { id: user.id }, data: { mfaSecret: encryptSecret(secret) } });
+
+  try {
+    await issueEmailOtp(user.id, user.email, user.name);
+  } catch (err) {
+    // Inside the resend cooldown the earlier code is still valid, so carry on.
+    if (!(err instanceof EmailOtpError)) throw err;
+  }
+
+  return apiResponse.success(res, 'Scan the code with your authenticator app.', { qrCode, manualKey: secret, email: user.email });
+});
+
+// POST /auth/mfa/enroll/confirm { setupToken, code, emailCode }
+// Turns two-factor on once both codes check out, and signs the person in.
+export const confirmMfaEnrollment = catchAsync(async (req: Request, res: Response) => {
+  const user = await loadSetupUser(req.body.setupToken);
+  if (!user) return apiResponse.error(res, 'This setup link has expired. Sign in again.', 401);
+  if (user.mfaEnabled) return apiResponse.error(res, 'Two-factor sign-in is already set up. Sign in with your code.', 409);
+  if (!user.mfaSecret) return apiResponse.error(res, 'Start the setup first.', 400);
+
+  let otpId: string;
+  try {
+    otpId = await checkEmailOtp(user.id, String(req.body.emailCode ?? '').trim());
+  } catch (err) {
+    return sendOtpError(res, err);
+  }
+  if (!checkTotp(user.id, user.mfaSecret, String(req.body.code ?? '').trim())) {
+    return apiResponse.error(res, 'The authenticator code is wrong or has expired. Enter the newest code.', 400);
+  }
+
+  const accessToken = generateAccessToken({ userId: user.id, role: user.role });
+  const refreshToken = generateRefreshToken({ userId: user.id, role: user.role });
+  await prisma.$transaction([
+    prisma.emailOtp.update({ where: { id: otpId }, data: { used: true } }),
+    // Replacing the refresh token also ends any session opened before 2FA was on.
+    prisma.user.update({ where: { id: user.id }, data: { mfaEnabled: true, refreshToken: hashRefreshToken(refreshToken) } }),
+    prisma.auditLog.create({ data: { userId: user.id, action: 'MFA_ENABLED', entity: 'User', entityId: user.id } }),
+  ]);
+  void recordSmoisAuthEvent(req, user, 'AUTH_LOGIN');
+
+  return apiResponse.success(res, 'Two-factor sign-in is on.', {
+    user: buildUserPayload(user),
     accessToken,
     refreshToken,
   });
@@ -628,6 +717,13 @@ export const refresh = catchAsync(async (req: Request, res: Response) => {
   if (!user || !refreshTokenMatches(user.refreshToken, refreshToken)) {
     return apiResponse.error(res, 'Refresh token revoked.', 401);
   }
+  // Sessions opened before two-factor was required (or after a 2FA reset) end here, so the
+  // person has to sign in again and go through the code check.
+  if (mfaRequiredFor(user.role) && !user.mfaEnabled) {
+    await prisma.user.update({ where: { id: user.id }, data: { refreshToken: null } });
+    return apiResponse.error(res, 'Two-factor sign-in is now required. Please sign in again.', 401);
+  }
+  if (!user.isActive) return apiResponse.error(res, 'Account suspended. Contact support.', 403);
 
   // Keep the role the user switched into, but only while they still qualify for it
   // (a suspended rider drops back to the account's primary role on the next refresh).

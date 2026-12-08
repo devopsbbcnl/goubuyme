@@ -6,6 +6,7 @@ import { apiResponse } from '../utils/apiResponse';
 import { catchAsync } from '../utils/catchAsync';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { encryptSecret, decryptSecret } from '../utils/crypto';
+import { mfaRequiredFor } from '../services/adminMfa.service';
 
 const APP_NAME = 'GoBuyMe';
 
@@ -63,9 +64,12 @@ export const disableMfa = catchAsync(async (req: AuthRequest, res: Response) => 
 
   const user = await prisma.user.findUnique({
     where: { id: req.user!.userId },
-    select: { id: true, mfaSecret: true, mfaEnabled: true },
+    select: { id: true, role: true, mfaSecret: true, mfaEnabled: true },
   });
   if (!user) return apiResponse.error(res, 'User not found.', 404);
+  if (mfaRequiredFor(user.role)) {
+    return apiResponse.error(res, 'Two-factor sign-in is required for admin accounts and cannot be turned off.', 403);
+  }
   if (!user.mfaEnabled) return apiResponse.error(res, 'MFA is not enabled.', 400);
   if (!user.mfaSecret) return apiResponse.error(res, 'MFA secret not found.', 400);
 
