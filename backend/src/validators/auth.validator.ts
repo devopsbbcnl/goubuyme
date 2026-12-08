@@ -126,6 +126,18 @@ export const addRoleSchema = Joi.object({
 export const loginSchema = Joi.object({
   email: Joi.string().email().required(),
   password: Joi.string().required(),
+  // Authenticator code, required for admin accounts (see services/adminMfa.service.ts).
+  mfaCode: Joi.string().pattern(/^[0-9]{6}$/).optional().messages({ 'string.pattern.base': 'Enter the 6-digit code.' }),
+});
+
+export const mfaEnrollStartSchema = Joi.object({
+  setupToken: Joi.string().max(2000).required(),
+});
+
+export const mfaEnrollConfirmSchema = Joi.object({
+  setupToken: Joi.string().max(2000).required(),
+  code: Joi.string().pattern(/^[0-9]{6}$/).required().messages({ 'string.pattern.base': 'Enter the 6-digit code from your app.' }),
+  emailCode: Joi.string().pattern(/^[0-9]{6}$/).required().messages({ 'string.pattern.base': 'Enter the 6-digit code we emailed you.' }),
 });
 
 export const googleAuthSchema = Joi.object({

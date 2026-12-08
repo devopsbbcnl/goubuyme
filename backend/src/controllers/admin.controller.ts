@@ -1736,10 +1736,29 @@ export const listAdminUsers = catchAsync(async (_req: Request, res: Response) =>
   const adminRoles = ['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'SUPPORT_ADMIN'] as unknown as Role[];
   const admins = await prisma.user.findMany({
     where: { role: { in: adminRoles } },
-    select: { id: true, name: true, email: true, role: true, isActive: true, createdAt: true },
+    select: { id: true, name: true, email: true, role: true, isActive: true, mfaEnabled: true, createdAt: true },
     orderBy: { createdAt: 'asc' },
   });
   return apiResponse.success(res, 'Admin users fetched.', admins);
+});
+
+// POST /admin/admins/:id/reset-mfa — for a lost phone. Clears the authenticator and ends the
+// person's session; at their next sign-in they set 2FA up again (password + emailed code).
+export const resetAdminMfa = catchAsync(async (req: AuthRequest, res: Response) => {
+  const { id } = req.params;
+  if (id === req.user!.userId) {
+    return apiResponse.error(res, 'You cannot reset your own two-factor sign-in. Ask another super admin.', 400);
+  }
+  const target = await prisma.user.findUnique({ where: { id }, select: { id: true, role: true } });
+  if (!target) return apiResponse.error(res, 'User not found.', 404);
+
+  await prisma.$transaction([
+    prisma.user.update({ where: { id }, data: { mfaEnabled: false, mfaSecret: null, refreshToken: null } }),
+    prisma.auditLog.create({
+      data: { userId: req.user!.userId, action: 'MFA_RESET', entity: 'User', entityId: id },
+    }),
+  ]);
+  return apiResponse.success(res, 'Two-factor sign-in reset. They will set it up again at their next sign-in.');
 });
 
 // POST /admin/admins

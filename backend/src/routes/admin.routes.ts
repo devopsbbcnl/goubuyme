@@ -29,6 +29,7 @@ import {
   createAdminUser,
   updateAdminRole,
   deactivateAdminUser,
+  resetAdminMfa,
 } from '../controllers/admin.controller';
 import { listErrorLogs, getErrorLogDetail, resolveErrorLog, bulkResolveErrorLogs, reanalyzeErrorLog } from '../controllers/errorLog.controller';
 import { validate } from '../middleware/validate.middleware';
@@ -197,6 +198,7 @@ router.get('/admins',            ...superAdminAuth, listAdminUsers);
 router.post('/admins',           ...superAdminAuth, createAdminUser);
 router.patch('/admins/:id/role', ...superAdminAuth, updateAdminRole);
 router.delete('/admins/:id',     ...superAdminAuth, deactivateAdminUser);
+router.post('/admins/:id/reset-mfa', ...superAdminAuth, resetAdminMfa);
 
 // Pricing Management — ops+ admin
 router.get('/pricing/profiles',                    ...readAuth,  getPricingProfiles);

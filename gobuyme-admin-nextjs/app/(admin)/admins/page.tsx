@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { api } from '@/lib/api';
+import { useAuth } from '@/context/AuthContext';
 
 interface AdminUser {
   id: string;
@@ -9,6 +10,7 @@ interface AdminUser {
   email: string;
   role: 'SUPER_ADMIN' | 'OPERATIONS_ADMIN' | 'SUPPORT_ADMIN';
   isActive: boolean;
+  mfaEnabled: boolean;
   createdAt: string;
 }
 
@@ -35,11 +37,12 @@ const fmtDate = (iso: string) =>
 
 export default function AdminUsersPage() {
   const { theme: T } = useTheme();
+  const { user: me } = useAuth();
   const [admins, setAdmins] = useState<AdminUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [actionTarget, setActionTarget] = useState<AdminUser | null>(null);
-  const [actionType, setActionType] = useState<'role' | 'deactivate' | null>(null);
+  const [actionType, setActionType] = useState<'role' | 'deactivate' | 'mfa' | null>(null);
 
   // Create form state
   const [form, setForm] = useState({ name: '', email: '', password: '', role: 'OPERATIONS_ADMIN' });
@@ -106,6 +109,18 @@ export default function AdminUsersPage() {
     }
   };
 
+  const handleResetMfa = async () => {
+    if (!actionTarget) return;
+    try {
+      await api.post(`/admin/admins/${actionTarget.id}/reset-mfa`, {});
+      setActionTarget(null);
+      setActionType(null);
+      load();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to reset two-factor sign-in.');
+    }
+  };
+
   const inputStyle = {
     width: '100%', boxSizing: 'border-box' as const,
     background: T.surface2, border: `1px solid ${T.border}`,
@@ -155,10 +170,10 @@ export default function AdminUsersPage() {
       {/* Table */}
       <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: 4, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-        <table style={{ width: '100%', minWidth: 640, borderCollapse: 'collapse' }}>
+        <table style={{ width: '100%', minWidth: 720, borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ borderBottom: `1px solid ${T.border}`, background: T.surface2 }}>
-              {['Name', 'Email', 'Role', 'Status', 'Created', 'Actions'].map(h => (
+              {['Name', 'Email', 'Role', 'Status', '2FA', 'Created', 'Actions'].map(h => (
                 <th key={h} style={{ padding: '11px 16px', textAlign: 'left', fontSize: 11, fontWeight: 700, color: T.textSec, letterSpacing: '0.4px' }}>
                   {h.toUpperCase()}
                 </th>
@@ -167,9 +182,9 @@ export default function AdminUsersPage() {
           </thead>
           <tbody>
             {loading ? (
-              <tr><td colSpan={6} style={{ padding: 40, textAlign: 'center', color: T.textSec, fontSize: 13 }}>Loading…</td></tr>
+              <tr><td colSpan={7} style={{ padding: 40, textAlign: 'center', color: T.textSec, fontSize: 13 }}>Loading…</td></tr>
             ) : admins.length === 0 ? (
-              <tr><td colSpan={6} style={{ padding: 40, textAlign: 'center', color: T.textSec, fontSize: 13 }}>No admin users found.</td></tr>
+              <tr><td colSpan={7} style={{ padding: 40, textAlign: 'center', color: T.textSec, fontSize: 13 }}>No admin users found.</td></tr>
             ) : admins.map((admin, i) => (
               <tr key={admin.id} style={{ borderBottom: i < admins.length - 1 ? `1px solid ${T.border}` : 'none' }}>
                 <td style={{ padding: '13px 16px' }}>
@@ -196,12 +211,34 @@ export default function AdminUsersPage() {
                     {admin.isActive ? 'Active' : 'Inactive'}
                   </span>
                 </td>
+                <td style={{ padding: '13px 16px' }}>
+                  <span style={{
+                    fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 4,
+                    color: admin.mfaEnabled ? '#10B981' : '#F59E0B',
+                    background: admin.mfaEnabled ? '#10B98118' : '#F59E0B18',
+                  }}>
+                    {admin.mfaEnabled ? 'On' : 'Not set up'}
+                  </span>
+                </td>
                 <td style={{ padding: '13px 16px', fontSize: 12, color: T.textSec }}>
                   {fmtDate(admin.createdAt)}
                 </td>
                 <td style={{ padding: '13px 16px' }}>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {admin.mfaEnabled && admin.id !== me?.id && (
+                    <button
+                      onClick={() => { setActionTarget(admin); setActionType('mfa'); }}
+                      style={{
+                        background: T.surface2, border: `1px solid ${T.border}`,
+                        borderRadius: 4, padding: '5px 10px',
+                        fontSize: 11, fontWeight: 600, color: T.textSec, cursor: 'pointer',
+                      }}
+                    >
+                      Reset 2FA
+                    </button>
+                  )}
                   {admin.role !== 'SUPER_ADMIN' && admin.isActive && (
-                    <div style={{ display: 'flex', gap: 8 }}>
+                    <>
                       <button
                         onClick={() => { setActionTarget(admin); setNewRole(admin.role); setActionType('role'); }}
                         style={{
@@ -222,11 +259,9 @@ export default function AdminUsersPage() {
                       >
                         Deactivate
                       </button>
-                    </div>
+                    </>
                   )}
-                  {admin.role === 'SUPER_ADMIN' && (
-                    <span style={{ fontSize: 11, color: T.textMuted }}>—</span>
-                  )}
+                  </div>
                 </td>
               </tr>
             ))}
@@ -360,6 +395,48 @@ export default function AdminUsersPage() {
                 }}
               >
                 Save Change
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Reset 2FA Confirm Modal */}
+      {actionTarget && actionType === 'mfa' && (
+        <div style={{
+          position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)',
+          display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000,
+        }} onClick={() => { setActionTarget(null); setActionType(null); }}>
+          <div style={{
+            background: T.surface, border: `1px solid ${T.border}`,
+            borderRadius: 8, padding: 28, width: 380, maxWidth: '90vw',
+          }} onClick={e => e.stopPropagation()}>
+            <div style={{ fontSize: 15, fontWeight: 800, color: T.text, marginBottom: 6 }}>Reset two-factor sign-in</div>
+            <div style={{ fontSize: 13, color: T.textSec, marginBottom: 20, lineHeight: 1.5 }}>
+              Use this when <strong style={{ color: T.text }}>{actionTarget.name}</strong> has lost their phone.
+              They are signed out now, and at their next sign-in they set up a new authenticator using their
+              password and a code sent to {actionTarget.email}. Confirm it is really them first.
+            </div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                onClick={() => { setActionTarget(null); setActionType(null); }}
+                style={{
+                  flex: 1, padding: '10px', borderRadius: 4,
+                  background: T.surface2, border: `1px solid ${T.border}`,
+                  color: T.textSec, fontSize: 13, fontWeight: 600, cursor: 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleResetMfa}
+                style={{
+                  flex: 1, padding: '10px', borderRadius: 4,
+                  background: T.primary, border: 'none',
+                  color: '#fff', fontSize: 13, fontWeight: 700, cursor: 'pointer',
+                }}
+              >
+                Reset 2FA
               </button>
             </div>
           </div>

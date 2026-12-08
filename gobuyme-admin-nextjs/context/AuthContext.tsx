@@ -9,10 +9,19 @@ interface AdminUser {
   avatar: string | null;
 }
 
+/** What the login page shows next: the dashboard, the 2FA code box, or the 2FA setup. */
+export type LoginResult =
+  | { step: 'done'; user: AdminUser }
+  | { step: 'mfa'; message: string }
+  | { step: 'mfa-setup'; setupToken: string };
+
+const ADMIN_ROLES = ['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'SUPPORT_ADMIN', 'SOCIAL_MEDIA', 'STAFF'];
+
 interface AuthContextType {
   user: AdminUser | null;
   loading: boolean;
-  login: (email: string, password: string) => Promise<AdminUser>;
+  login: (email: string, password: string, mfaCode?: string) => Promise<LoginResult>;
+  completeMfaSetup: (setupToken: string, code: string, emailCode: string) => Promise<AdminUser>;
   logout: () => Promise<void>;
 }
 
@@ -33,23 +42,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       .finally(() => setLoading(false));
   }, []);
 
-  const login = async (email: string, password: string): Promise<AdminUser> => {
+  const acceptUser = (u: AdminUser): AdminUser => {
+    if (!ADMIN_ROLES.includes(u.role)) throw new Error('Access denied. Admin account required.');
+    setUser(u);
+    return u;
+  };
+
+  const login = async (email: string, password: string, mfaCode?: string): Promise<LoginResult> => {
     const res = await fetch('/api/auth/login', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify(mfaCode ? { email, password, mfaCode } : { email, password }),
     });
 
     const data = await res.json();
-    if (!res.ok) throw new Error(data.message ?? 'Login failed');
-
-    const u = data.data.user as AdminUser;
-    const ADMIN_ROLES = ['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'SUPPORT_ADMIN', 'SOCIAL_MEDIA', 'STAFF'];
-    if (!ADMIN_ROLES.includes(u.role)) {
-      throw new Error('Access denied. Admin account required.');
+    if (!res.ok) {
+      const hint = (data.errors?.[0] ?? {}) as { requiresMfa?: boolean; requiresMfaSetup?: boolean; setupToken?: string };
+      if (hint.requiresMfaSetup && hint.setupToken) return { step: 'mfa-setup', setupToken: hint.setupToken };
+      if (hint.requiresMfa) return { step: 'mfa', message: mfaCode ? data.message : '' };
+      throw new Error(data.message ?? 'Login failed');
     }
-    setUser(u);
-    return u;
+    return { step: 'done', user: acceptUser(data.data.user as AdminUser) };
+  };
+
+  const completeMfaSetup = async (setupToken: string, code: string, emailCode: string): Promise<AdminUser> => {
+    const res = await fetch('/api/auth/mfa/enroll/confirm', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ setupToken, code, emailCode }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.message ?? 'Could not turn on two-factor sign-in');
+    return acceptUser(data.data.user as AdminUser);
   };
 
   const logout = async () => {
@@ -58,7 +82,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, completeMfaSetup, logout }}>
       {children}
     </AuthContext.Provider>
   );
