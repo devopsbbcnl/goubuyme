@@ -56,6 +56,8 @@ function GuestAuthPanel() {
   const [sShowPw, setSShowPw] = useState(false);
   const [sLoading, setSLoading] = useState(false);
   const [sErr, setSErr] = useState('');
+  const [sAdult, setSAdult] = useState(false);
+  const [sAgreed, setSAgreed] = useState(false);
 
   // OTP
   const [otp, setOtp] = useState(['', '', '', '', '', '']);
@@ -117,6 +119,8 @@ function GuestAuthPanel() {
     e.preventDefault();
     if (sPw !== sCPw) { setSErr('Passwords do not match.'); return; }
     if (!isStrongPw(sPw)) { setSErr('Password must meet all strength requirements.'); return; }
+    if (!sAdult) { setSErr('You must be 18 or older to create a GoBuyMe account.'); return; }
+    if (!sAgreed) { setSErr('You must agree to the Terms of Service and Privacy Policy.'); return; }
     setSErr('');
     setSLoading(true);
     try {
@@ -125,6 +129,9 @@ function GuestAuthPanel() {
         name: sName.trim(), email: sEmail.trim().toLowerCase(), password: sPw,
         role: 'CUSTOMER',
         ...(phone ? { phone } : {}),
+        // Both boxes are required to submit (backend rejects sign-up without the 18+ declaration).
+        acceptedTerms: true,
+        confirmedAdult: true,
       });
       startOtpStage(data.data.userId, sEmail.trim().toLowerCase(), sPw);
       toast('Account created! Check your email for the code.', 'success');
@@ -301,8 +308,35 @@ function GuestAuthPanel() {
                 <label className="label">Confirm password</label>
                 <input className="input" type="password" value={sCPw} onChange={e => { setSCPw(e.target.value); setSErr(''); }} placeholder="Repeat password" required />
               </div>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, margin: '4px 0 12px' }}>
+                <input
+                  type="checkbox"
+                  id="checkout-adult"
+                  checked={sAdult}
+                  onChange={e => { setSAdult(e.target.checked); setSErr(''); }}
+                  style={{ marginTop: 3, accentColor: 'var(--brand)', flexShrink: 0, width: 16, height: 16, cursor: 'pointer' }}
+                />
+                <label htmlFor="checkout-adult" style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, cursor: 'pointer' }}>
+                  I confirm that I am 18 years of age or older.
+                </label>
+              </div>
+              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10, margin: '0 0 16px' }}>
+                <input
+                  type="checkbox"
+                  id="checkout-agree"
+                  checked={sAgreed}
+                  onChange={e => { setSAgreed(e.target.checked); setSErr(''); }}
+                  style={{ marginTop: 3, accentColor: 'var(--brand)', flexShrink: 0, width: 16, height: 16, cursor: 'pointer' }}
+                />
+                <label htmlFor="checkout-agree" style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, cursor: 'pointer' }}>
+                  I agree to the{' '}
+                  <Link href="/terms" target="_blank" style={{ color: 'var(--brand)', fontWeight: 700 }}>Terms of Service</Link>
+                  {' '}and{' '}
+                  <Link href="/privacy" target="_blank" style={{ color: 'var(--brand)', fontWeight: 700 }}>Privacy Policy</Link>.
+                </label>
+              </div>
               {sErr && <div className="input-error" style={{ marginBottom: 14 }}>{sErr}</div>}
-              <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={sLoading}>
+              <button type="submit" className="btn btn-primary btn-block btn-lg" disabled={sLoading || !sAdult || !sAgreed}>
                 {sLoading ? <><span className="spin" />Creating account…</> : 'Create Account & Continue'}
               </button>
               <p style={{ textAlign: 'center', marginTop: 16, fontSize: 13, color: 'var(--muted)' }}>
