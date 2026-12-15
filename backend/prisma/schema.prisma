@@ -61,6 +61,7 @@ model User {
   managedVendor          Vendor?             @relation("BranchManager")
   offerRedemptions       OfferRedemption[]
   onboardingEvents       OnboardingEvent[]
+  tourProgress           TourProgress[]
   creditTransactions     CreditTransaction[]
   phoneOtps              PhoneOtp[]
   logisticsCompany       LogisticsCompany?
@@ -93,6 +94,12 @@ model User {
   ageConfirmedAt         DateTime?
   /// Consent to product-usage analytics (AppEvent). When false, no events are stored for this user.
   analyticsOptIn         Boolean             @default(true)
+  /// Where the account was created: web | app | admin | unknown. Set once at creation (data intelligence phase 2).
+  signupChannel          String?
+  /// First utm_source / src / referring site of the browser session that signed up (website only), cleaned to a short key.
+  signupSource           String?
+  /// First utm_campaign of that browser session (website only).
+  signupCampaign         String?
   segmentsCreated        Segment[]
   campaignsCreated       Campaign[]
   campaignRecipients     CampaignRecipient[]
@@ -109,6 +116,34 @@ model User {
   @@index([createdAt])
   @@index([role, lastActiveAt])
   @@map("users")
+}
+
+/// In-app guided tours (spotlight walkthroughs). One row per user per tour; no row = never started.
+/// Tours are defined in code (services/tours/catalogue.ts); `version` is the catalogue version the row
+/// was written against, so raising a tour's version offers it again.
+model TourProgress {
+  id          String     @id @default(uuid())
+  userId      String
+  /// Catalogue id, e.g. "vendor.dashboard". Never rename one: progress is keyed on it.
+  tourId      String
+  version     Int
+  status      TourStatus
+  /// Zero-based index of the step the person last saw (for resuming).
+  step        Int        @default(0)
+  completedAt DateTime?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, tourId])
+  @@index([tourId, status])
+  @@map("tour_progress")
+}
+
+enum TourStatus {
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
 }
 
 model OnboardingEvent {
@@ -4846,4 +4881,388 @@ model AnalyticsSummaryJob {
   @@index([userId, createdAt])
   @@index([createdAt])
   @@map("analytics_summary_jobs")
+}
+
+// ── Data intelligence (phase 1: foundation) ───────────────────────────────────
+
+/// How sure a figure is. Every event and KPI carries one, so a guess never passes for a fact.
+enum DataClass {
+  /// Written by the system when it happened (an order placed, a payment confirmed).
+  ACTUAL
+  /// Measured by a device or a clock (time a vendor's store was open).
+  MEASURED
+  /// Checked by a person or a third party.
+  VERIFIED
+  /// What someone told us.
+  REPORTED
+  /// Worked out from other records (a time taken from statusChangedAt when no event exists).
+  ESTIMATED
+  /// A forecast.
+  PREDICTED
+  /// From a published dataset.
+  EXTERNAL
+  /// Not checked yet.
+  UNVERIFIED
+}
+
+/// One business event in a common shape (name, when, who, what, where, how sure). Written by
+/// services/data/collector.ts from the records' own timestamps, so no handler has to remember
+/// to log and history can be backfilled. Ids only: never names, emails, phones or addresses.
+/// No foreign keys, so a deleted record keeps its history.
+model DataEvent {
+  id             String    @id @default(uuid())
+  name           String
+  schemaVersion  Int       @default(1)
+  occurredAt     DateTime
+  recordedAt     DateTime  @default(now())
+  actorId        String?
+  /// CUSTOMER | VENDOR | RIDER | ADMIN | SYSTEM | AGENT | LOGISTICS_COMPANY | STAFF
+  actorType      String
+  /// User id of the customer the event is about.
+  customerId     String?
+  vendorId       String?
+  riderId        String?
+  /// order | user | vendor | rider | menu_item | ticket | earning | vendor_payout | payout_batch | credit | offer_redemption
+  entityType     String?
+  entityId       String?
+  /// accounts | ordering | logistics | payments | support | menu | marketing
+  sourceModule   String
+  status         String?
+  state          String?
+  city           String?
+  classification DataClass @default(ACTUAL)
+  properties     Json?
+  /// Copied in from records that existed before the collector first ran.
+  backfilled     Boolean   @default(false)
+  dedupeKey      String    @unique
+
+  @@index([name, occurredAt])
+  @@index([customerId, occurredAt])
+  @@index([vendorId, occurredAt])
+  @@index([entityType, entityId])
+  @@index([occurredAt])
+  @@map("data_events")
+}
+
+/// One pass of the data event collector (live every 10 minutes, or a full backfill an admin starts).
+model DataCollectionRun {
+  id          String    @id @default(uuid())
+  /// live | full
+  mode        String
+  startedAt   DateTime  @default(now())
+  finishedAt  DateTime?
+  scanned     Int       @default(0)
+  inserted    Int       @default(0)
+  /// Per source: { orders: { scanned, inserted }, ... }
+  bySource    Json?
+  error       String?
+  /// Admin who started a full run (null for the scheduled live run).
+  startedById String?
+
+  @@index([startedAt])
+  @@map("data_collection_runs")
+}
+
+// ── Data intelligence (phase 2: records we did not keep) ─────────────────────────
+
+/// Menu price, availability and stock history, written by a database trigger on menu_items, so
+/// every code path (vendor app, web, admin tools, stock reservation) is caught. No actor.
+/// kind: created | price | availability | stock_qty | deleted. Availability is 1 (on) / 0 (off).
+model MenuItemChange {
+  id         BigInt   @id @default(autoincrement())
+  menuItemId String
+  vendorId   String
+  kind       String
+  oldValue   Float?
+  newValue   Float?
+  /// Written by the trigger in UTC (the database session may run on Lagos time).
+  changedAt  DateTime @default(dbgenerated("timezone('UTC'::text, now())"))
+
+  @@index([menuItemId, changedAt])
+  @@index([vendorId, changedAt])
+  @@index([kind, changedAt])
+  @@map("menu_item_changes")
+}
+
+/// Store open/closed (vendors.isOpen) and rider online/offline (riders.isOnline) history, written
+/// by database triggers. MEASURED: the time the flag actually changed.
+model AvailabilityChange {
+  id          BigInt   @id @default(autoincrement())
+  /// VENDOR | RIDER
+  subjectType String
+  subjectId   String
+  isOn        Boolean
+  state       String?
+  /// Written by the trigger in UTC (the database session may run on Lagos time).
+  changedAt   DateTime @default(dbgenerated("timezone('UTC'::text, now())"))
+
+  @@index([subjectType, subjectId, changedAt])
+  @@index([subjectType, changedAt])
+  @@map("availability_changes")
+}
+
+/// A search that found no vendor and no item (unmet demand). Only the cleaned text, the state and
+/// category filters; never the account. Not kept for people who switched analytics off, and text
+/// that looks like an email or a phone number is never stored. Deleted with app_events retention.
+model SearchMiss {
+  id         String   @id @default(uuid())
+  term       String
+  state      String?
+  category   String?
+  /// all | vendors | menu_items
+  searchType String
+  createdAt  DateTime @default(now())
+
+  @@index([term])
+  @@index([createdAt])
+  @@map("search_misses")
+}
+
+// ── Data intelligence (phase 3: market intelligence) ──────────────────────────
+
+enum DatasetReliability {
+  HIGH
+  MEDIUM
+  LOW
+  UNKNOWN
+}
+
+enum Confidence {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+/// Who a market model is about. Consumer segments count people; the rest count businesses or riders.
+enum MarketSegment {
+  ALL_CONSUMERS
+  URBAN_HOUSEHOLDS
+  STUDENTS
+  WORKING_PROFESSIONALS
+  OFFICES
+  RESTAURANTS
+  SUPERMARKETS
+  PHARMACIES
+  BAKERIES
+  DRINKS_SELLERS
+  BUTCHERS
+  GAS_RETAILERS
+  DELIVERY_RIDERS
+}
+
+/// Kept apart so the same spending is never counted twice across streams.
+enum RevenueStream {
+  VENDOR_COMMISSION
+  DELIVERY_FEES
+  PROMOTED_LISTINGS
+  ADVERTISING
+  SUBSCRIPTIONS
+  LOGISTICS_SERVICES
+}
+
+enum OpportunityStatus {
+  IDENTIFIED
+  INVESTIGATING
+  PURSUING
+  WON
+  DROPPED
+}
+
+/// A published dataset Operations recorded, with its provenance (who published it, from what,
+/// when, covering what, how reliable, what it cannot tell us). Its figures are MarketDataPoints.
+model ExternalDataset {
+  id                String             @id @default(uuid())
+  name              String
+  publisher         String
+  originalSource    String?
+  url               String?
+  publishedAt       DateTime?
+  periodStart       DateTime?
+  periodEnd         DateTime?
+  coverage          String
+  populationCovered String?
+  methodology       String?
+  units             String?
+  updateFrequency   String?
+  licence           String?
+  reliability       DatasetReliability @default(UNKNOWN)
+  limitations       String?
+  createdById       String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  points            MarketDataPoint[]
+
+  @@map("external_datasets")
+}
+
+/// One figure from a dataset (population, households, food spend, restaurants…). Always EXTERNAL.
+model MarketDataPoint {
+  id        String          @id @default(uuid())
+  datasetId String
+  dataset   ExternalDataset @relation(fields: [datasetId], references: [id], onDelete: Restrict)
+  /// Free lower_snake_case key: population | households | urban_population | food_spend_per_household_year | restaurants | pharmacies | …
+  metric    String
+  /// COUNTRY | STATE | CITY
+  geoLevel  String
+  /// "Nigeria", "Lagos", "Lagos/Ikeja"
+  geography String
+  value     Float
+  unit      String
+  /// The year (or period label) the figure describes.
+  period    String
+  notes     String?
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  @@index([metric, geography])
+  @@index([datasetId])
+  @@map("market_data_points")
+}
+
+/// TAM / SAM / SOM for one segment × revenue stream × place × year. TAM = units × annual ₦ per
+/// unit; SAM = TAM × serviceable share; SOM = SAM × obtainable share. Every input cites a data
+/// point or carries a written assumption (services/market/marketIntel.ts modelProblem).
+model MarketModel {
+  id                String        @id @default(uuid())
+  name              String
+  segment           MarketSegment
+  stream            RevenueStream
+  /// COUNTRY | STATE | CITY
+  geoLevel          String
+  geography         String
+  year              Int
+  /// e.g. "urban households", "restaurants"
+  unitLabel         String
+  units             Float
+  unitsPointId      String?
+  unitsAssumption   String?
+  /// Annual ₦ per unit for this stream (e.g. commission GoBuyMe could earn on a household's delivered food spend).
+  valuePerUnit      Float
+  valuePointId      String?
+  valueAssumption   String?
+  /// 0–1, with why (cities served, delivery radius, vendor coverage…)
+  serviceableShare  Float
+  serviceableReason String
+  /// 0–1 of SAM over the horizon, with why (marketing budget, rider capacity, competition…)
+  obtainableShare   Float
+  obtainableReason  String
+  horizonYears      Int           @default(3)
+  methodology       String?
+  confidence        Confidence    @default(LOW)
+  lastValidatedAt   DateTime?
+  validatedById     String?
+  createdById       String?
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+
+  @@index([segment, stream, geoLevel, year])
+  @@map("market_models")
+}
+
+/// A market opportunity, recorded from a live signal or by hand, tracked to an outcome.
+model MarketOpportunity {
+  id                  String            @id @default(uuid())
+  /// CATEGORY_GAP | UNMET_SEARCH | DOMINANT_VENDOR | HIGH_PRICES | RIDER_SHORTAGE | NO_RIDERS | OTHER
+  type                String
+  title               String
+  state               String?
+  location            String?
+  segment             MarketSegment?
+  supportingData      String
+  estimatedDemand     String?
+  estimatedValueNaira Float?
+  confidence          Confidence        @default(LOW)
+  recommendedAction   String
+  responsibleTeam     String?
+  status              OpportunityStatus @default(IDENTIFIED)
+  /// Required for WON / DROPPED.
+  outcome             String?
+  /// The live signal it came from, if any.
+  signalKey           String?
+  createdById         String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@index([status, createdAt])
+  @@index([signalKey])
+  @@map("market_opportunities")
+}
+
+/// Marketing spend entered by Operations, so acquisition cost rests on real money spent.
+/// sourceKey matches users.signupSource (e.g. "instagram") to attribute website sign-ups.
+model MarketingSpend {
+  id           String   @id @default(uuid())
+  channel      String
+  campaignName String
+  sourceKey    String?
+  campaignKey  String?
+  state        String?
+  periodStart  DateTime
+  periodEnd    DateTime
+  amountNaira  Float
+  leads        Int?
+  notes        String?
+  createdById  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([periodStart, periodEnd])
+  @@map("marketing_spend")
+}
+
+// ── Data intelligence (phase 4: forecasts) ───────────────────────────────────────
+
+enum PredictionKind {
+  /// When a customer will order again (days from the forecast).
+  REORDER
+  /// Chance a customer places no paid order in the next 60 days (0–1).
+  CHURN
+  /// Days until a menu item's stock runs out.
+  STOCKOUT
+  /// Paid orders in the next 7 days, per state and nationally.
+  DEMAND_ORDERS
+}
+
+enum PredictionStatus {
+  OPEN
+  RESOLVED
+  EXPIRED
+}
+
+/// One forecast, kept with the rule version that made it and, later, what actually happened, so
+/// every rule's accuracy is measured rather than assumed. Always PREDICTED.
+model Prediction {
+  id             String           @id @default(uuid())
+  kind           PredictionKind
+  modelVersion   String
+  /// customer (user id) | menu_item | state ("all" = the whole country)
+  subjectType    String
+  subjectId      String
+  forecastAt     DateTime         @default(now())
+  /// The window the forecast speaks about.
+  periodStart    DateTime
+  periodEnd      DateTime
+  /// Days (reorder, stockout), probability 0–1 (churn) or a count (demand).
+  predictedValue Float
+  predictedDate  DateTime?
+  lowValue       Float?
+  highValue      Float?
+  /// 0–1: how much history the forecast rests on.
+  confidence     Float?
+  /// What it was based on (ids and numbers only).
+  inputs         Json?
+  status         PredictionStatus @default(OPEN)
+  resolvedAt     DateTime?
+  actualValue    Float?
+  actualDate     DateTime?
+  /// actual − predicted
+  error          Float?
+  /// One per subject per day (customer forecasts: per week), so re-runs add nothing.
+  dedupeKey      String           @unique
+
+  @@index([kind, status])
+  @@index([kind, modelVersion, status])
+  @@index([subjectType, subjectId])
+  @@index([forecastAt])
+  @@map("predictions")
 }

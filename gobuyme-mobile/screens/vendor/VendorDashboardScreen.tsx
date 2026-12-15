@@ -17,6 +17,8 @@ import { LocationSwitcher } from '@/components/vendor/LocationSwitcher';
 import { useAuth } from '@/context/AuthContext';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useCommissionRates } from '@/hooks/useCommissionRates';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { GettingStartedCard } from '@/components/tour/GettingStartedCard';
 
 type OrderStatus = 'new' | 'preparing' | 'ready';
 
@@ -118,6 +120,8 @@ export default function VendorDashboardScreen() {
   const [rejectSubmitting, setRejectSubmitting] = useState(false);
 
   const toastAnim = useRef(new Animated.Value(0)).current;
+
+  useAutoTour('vendor.dashboard', !loading && !rejectTarget);
 
   const showToast = (msg: string) => {
     setNotification(msg);
@@ -351,6 +355,7 @@ export default function VendorDashboardScreen() {
           </View>
           <View style={styles.headerRight}>
             <NotificationBell route="/(vendor)/notifications" />
+            <TourTarget id="vendor.storeToggle">
             <TouchableOpacity
               onPress={handleStoreToggle}
               style={[
@@ -363,6 +368,7 @@ export default function VendorDashboardScreen() {
                 {storeOpen ? 'Open' : 'Closed'}
               </Text>
             </TouchableOpacity>
+            </TourTarget>
             <TouchableOpacity onPress={() => router.push('/(vendor)/profile')} activeOpacity={0.8}>
               {storeLogo ? (
                 <Image source={{ uri: storeLogo }} style={styles.storeAvatar} />
@@ -375,7 +381,10 @@ export default function VendorDashboardScreen() {
           </View>
         </View>
 
+        <GettingStartedCard tourTargetId="vendor.checklist" />
+
         {/* Stats grid */}
+        <TourTarget id="vendor.stats">
         <View style={styles.statsGrid}>
           {statsCards.map(s => (
             <View key={s.label} style={[styles.statCard, { backgroundColor: T.surface, borderColor: T.border }]}>
@@ -392,6 +401,7 @@ export default function VendorDashboardScreen() {
             </View>
           ))}
         </View>
+        </TourTarget>
 
         {/* Weekly chart */}
         <View style={[styles.chartCard, { backgroundColor: T.surface, borderColor: T.border }]}>

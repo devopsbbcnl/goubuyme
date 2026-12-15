@@ -18,6 +18,8 @@ import { Ionicons } from '@expo/vector-icons';
 import api from '@/services/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { PhoneVerifyBanner } from '@/components/ui/PhoneVerifyBanner';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { GettingStartedCard } from '@/components/tour/GettingStartedCard';
 
 const WEEK_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -87,6 +89,8 @@ export default function RiderDashboardScreen() {
 	const [recent, setRecent] = useState<RecentDelivery[]>([]);
 	const [loading, setLoading] = useState(true);
 	const [refreshing, setRefreshing] = useState(false);
+
+	useAutoTour('rider.dashboard', !loading);
 
 	const rippleScale = useRef(new Animated.Value(1)).current;
 	const rippleOpacity = useRef(new Animated.Value(0)).current;
@@ -303,6 +307,7 @@ export default function RiderDashboardScreen() {
 									]}
 								/>
 							)}
+							<TourTarget id="rider.onlineToggle">
 							<TouchableOpacity
 								onPress={toggleOnline}
 								style={[
@@ -336,12 +341,15 @@ export default function RiderDashboardScreen() {
 									{online ? 'Online' : 'Offline'}
 								</Text>
 							</TouchableOpacity>
+							</TourTarget>
 						</View>
 						<View style={styles.riderAvatar}>
 							<Text style={{ fontSize: 16 }}>🏍️</Text>
 						</View>
 					</View>
 				</View>
+
+				<GettingStartedCard tourTargetId="rider.checklist" />
 
 				{/* Hero banner */}
 				{online ? (
@@ -408,6 +416,7 @@ export default function RiderDashboardScreen() {
 				)}
 
 				{/* Today stats */}
+				<TourTarget id="rider.stats">
 				<View style={styles.statsGrid}>
 					{todayStats.map((s) => (
 						<View
@@ -427,6 +436,7 @@ export default function RiderDashboardScreen() {
 						</View>
 					))}
 				</View>
+				</TourTarget>
 
 				{/* Weekly earnings chart */}
 				<View

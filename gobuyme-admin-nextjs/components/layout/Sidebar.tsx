@@ -42,6 +42,9 @@ const NAV_SECTIONS: NavSection[] = [
   { key: 'insights', title: 'Insights', items: [
     { href: '/analytics',  label: 'Analytics',     icon: '📈', pendingKey: null },
     { href: '/app-usage',  label: 'App Usage',     icon: '📊', pendingKey: null },
+    { href: '/data',       label: 'Data Intelligence', icon: '🧮', pendingKey: null },
+    { href: '/market',     label: 'Market Intelligence', icon: '🗺️', pendingKey: null },
+    { href: '/forecasts',  label: 'Forecasts',     icon: '🔮', pendingKey: null },
   ] },
   { key: 'crm', title: 'CRM & Marketing', items: [
     { href: '/crm',        label: 'CRM Overview',  icon: '🧩', pendingKey: null, exact: true },
@@ -322,6 +325,7 @@ export function Sidebar({ isOpen = false, onClose }: { isOpen?: boolean; onClose
     return (
       <Link
         key={item.href} href={item.href}
+        data-tour={`nav:${item.href}`}
         title={rail ? item.label : undefined}
         aria-label={rail ? item.label : undefined}
         aria-current={item.active ? 'page' : undefined}

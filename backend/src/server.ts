@@ -48,6 +48,8 @@ import { startTicketTriagerJob } from './jobs/ticketTriagerJob';
 import { startOrderAlertJob } from './jobs/orderAlertJob';
 import { startSmoisJobs } from "./jobs/smoisJob";
 import { startPwmJobs } from "./jobs/pwmJob";
+import { startDataEventsJob } from './jobs/dataEventsJob';
+import { startForecastJob } from './jobs/forecastJob';
 import { errorHandler } from './middleware/error.middleware';
 import { globalLimiter, publicSettingsLimiter } from './middleware/rateLimiter.middleware';
 import { maintenanceGuard } from './middleware/maintenance.middleware';
@@ -62,6 +64,9 @@ import riderRoutes from './routes/rider.routes';
 import companyRoutes from './routes/company.routes';
 import adminRoutes from './routes/admin.routes';
 import crmRoutes from './routes/crm.routes';
+import dataIntelRoutes from './routes/dataIntel.routes';
+import marketRoutes from './routes/market.routes';
+import forecastRoutes from './routes/forecast.routes';
 import smoisRoutes from "./routes/smois.routes";
 import pwmRoutes from "./routes/pwm.routes";
 import myHrRoutes from "./routes/myhr.routes";
@@ -74,6 +79,7 @@ import uploadRoutes from './routes/upload.routes';
 import supportRoutes from './routes/support.routes';
 import messageRoutes from './routes/message.routes';
 import geocodeRoutes from './routes/geocode.routes';
+import tourRoutes from './routes/tour.routes';
 import appVersionRoutes from './routes/appVersion.routes';
 import errorLogRoutes from './routes/errorLog.routes';
 import appEventRoutes from './routes/appEvent.routes';
@@ -202,6 +208,9 @@ app.use('/api/v1/notifications', notificationRoutes);
 app.use('/api/v1/riders', riderRoutes);
 app.use('/api/v1/company', companyRoutes);
 app.use('/api/v1/admin/crm', crmRoutes);
+app.use('/api/v1/admin/data', dataIntelRoutes);
+app.use('/api/v1/admin/market', marketRoutes);
+app.use('/api/v1/admin/forecasts', forecastRoutes);
 app.use('/api/v1/webhooks/smois', smoisWebhookRoutes);
 app.use('/api/v1/admin/smois', smoisRoutes);
 app.use('/api/v1/admin/pwm', pwmRoutes);
@@ -213,6 +222,7 @@ app.use('/api/v1/uploads', uploadRoutes);
 app.use('/api/v1/support', supportRoutes);
 app.use('/api/v1/messages', messageRoutes);
 app.use('/api/v1/geocode', geocodeRoutes);
+app.use('/api/v1/tours', tourRoutes);
 app.use('/api/v1/errors', errorLogRoutes);
 
 app.get('/health', cors({ origin: '*' }), async (_req, res) => {
@@ -269,6 +279,8 @@ const start = async () => {
     startOrderAlertJob();
     startSmoisJobs();
     startPwmJobs();
+    startDataEventsJob();
+    startForecastJob();
   } else {
     logger.info(`Worker ${process.env.NODE_APP_INSTANCE}: scheduled jobs run on worker 0 only`);
   }

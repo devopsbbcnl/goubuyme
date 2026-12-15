@@ -14,6 +14,11 @@ const PAGE_TITLES: Record<string, string> = {
   '/companies': 'Logistics Companies',
   '/orders':    'Order Management',
   '/customers': 'Customers',
+  '/analytics': 'Analytics',
+  '/app-usage': 'App Usage',
+  '/data':      'Data Intelligence',
+  '/market':    'Market Intelligence',
+  '/forecasts': 'Forecasts',
   '/crm': 'CRM Overview',
   '/crm/inbox': 'Support Inbox',
   '/crm/tasks': 'Tasks',
@@ -223,6 +228,8 @@ export function TopBar({ pathname, onMenuClick }: { pathname: string; onMenuClic
         {/* Bell */}
         <div ref={dropRef} style={{ position: 'relative' }}>
           <button
+            data-tour="admin.notifications"
+            aria-label="Notifications"
             onClick={() => setOpen(o => !o)}
             style={{ position: 'relative', cursor: 'pointer', background: 'none', border: 'none', padding: 4, lineHeight: 1, display: 'flex' }}
           >

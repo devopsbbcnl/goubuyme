@@ -21,6 +21,7 @@ import {
 } from "@/marketing/components/ui/select";
 import { RadioGroup, RadioGroupItem } from "@/marketing/components/ui/radio-group";
 import { Checkbox } from "@/marketing/components/ui/checkbox";
+import { signupOriginHeaders } from "@/lib/signupOrigin";
 import {
   Form,
   FormControl,
@@ -180,7 +181,7 @@ async function registerUser(payload: object): Promise<void> {
   try {
     res = await fetch(API_URL, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...signupOriginHeaders() },
       // Every form here requires the age and terms boxes before it can submit; this records both.
       body: JSON.stringify({ ...payload, acceptedTerms: true, confirmedAdult: true }),
     });

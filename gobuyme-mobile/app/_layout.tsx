@@ -22,6 +22,7 @@ import { setOnUnauthorized } from '@/services/api';
 import { reportError } from '@/services/errorReporting';
 import { initAnalytics, trackScreen } from '@/services/analytics';
 import { UpdateGate } from '@/components/UpdateGate';
+import { TourProvider } from '@/components/tour/TourProvider';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -75,6 +76,7 @@ function AppContent() {
     <>
       <StatusBar translucent backgroundColor="transparent" />
       <UpdateGate />
+      <TourProvider>
       <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="onboarding" />
@@ -88,6 +90,7 @@ function AppContent() {
       <Stack.Screen name="(rider)" />
       <Stack.Screen name="(company)" />
     </Stack>
+      </TourProvider>
     </>
   );
 }

@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
+import { ReplayAdminTourButton } from '@/components/tour/AdminTour';
 
 interface SettingsApi {
   deliveryBaseFee: number;
@@ -224,6 +225,8 @@ export default function SettingsPage() {
             Live platform configuration
           </div>
         </div>
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <ReplayAdminTourButton />
         <button
           onClick={save}
           disabled={saving || !canSave}
@@ -242,6 +245,7 @@ export default function SettingsPage() {
         >
           {saving ? 'Saving...' : saved ? 'Saved' : 'Save Changes'}
         </button>
+        </div>
       </div>
 
       {error && (

@@ -16,7 +16,9 @@ const retentionDays = (): number => {
 export const runAnalyticsRetention = async (now = new Date()): Promise<number> => {
   const cutoff = new Date(now.getTime() - retentionDays() * 24 * 60 * 60 * 1000);
   const { count } = await prisma.appEvent.deleteMany({ where: { occurredAt: { lt: cutoff } } });
-  return count;
+  // Searches that found nothing (data intelligence) follow the same window.
+  const misses = await prisma.searchMiss.deleteMany({ where: { createdAt: { lt: cutoff } } });
+  return count + misses.count;
 };
 
 export const startAnalyticsRetentionJob = (): void => {

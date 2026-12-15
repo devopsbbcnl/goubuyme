@@ -7,6 +7,7 @@ import Image from 'next/image';
 import api from '@/services/api';
 import DeleteAccountModal from '@/components/ui/DeleteAccountModal';
 import { AnalyticsConsentRow } from '@/components/AnalyticsConsentRow';
+import { ReplayTourRow } from '@/components/tour/ReplayTourRow';
 import ImageRepositionModal from '@/components/ui/ImageRepositionModal';
 import { positionStyle } from '@/lib/imagePosition';
 import { uploadToCloudinary } from '@/services/cloudinary';
@@ -260,6 +261,7 @@ export default function RiderProfilePage() {
             <label className="switch"><input type="checkbox" checked={isDark} onChange={toggleTheme} /><span className="track" /></label>
           </div>
           <AnalyticsConsentRow style={{ marginTop: 14 }} />
+          <ReplayTourRow tourId="rider.dashboard" style={{ marginTop: 14 }} />
           <div className="divider" />
           <button className="btn btn-danger btn-block" style={{ marginTop: 12 }} onClick={logout}>Sign Out</button>
         </div>
