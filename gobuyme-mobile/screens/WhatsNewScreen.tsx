@@ -10,11 +10,23 @@ const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
 const CHANGELOG = [
   {
-    version: '1.1.0',
-    date: 'May 2025',
+    version: '1.0.8',
+    date: 'December 2026',
     tag: 'Latest',
     tagColor: '#1A9E5F',
     tagBg: '#1A9E5F18',
+    items: [
+      'A festive app icon for the Christmas season',
+      'A quick guided tour of the app the first time you open it; replay it any time from Settings',
+      'Vendors and riders: a "Get started" list on the dashboard showing what is left to set up, with a shortcut to each step',
+    ],
+  },
+  {
+    version: '1.1.0',
+    date: 'May 2025',
+    tag: 'Earlier',
+    tagColor: '#A0A0A0',
+    tagBg: '#A0A0A018',
     items: [
       'Vendor promotions — create and manage promo cards visible in the customer feed',
       'Identity documents for riders — NIN, selfie, vehicle photo & guarantor details',

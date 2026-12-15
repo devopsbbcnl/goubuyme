@@ -2,9 +2,9 @@
   "expo": {
     "name": "GoBuyMe",
     "slug": "gobuyme",
-    "version": "1.0.7",
+    "version": "1.0.8",
     "orientation": "portrait",
-    "icon": "./assets/icon.png",
+    "icon": "./assets/christmas-icon.png",
     "scheme": "gobuyme",
     "userInterfaceStyle": "automatic",
     "updates": {
@@ -73,7 +73,7 @@
         "NSLocationAlwaysAndWhenInUseUsageDescription": "GoBuyMe needs your location to track your deliveries.",
         "ITSAppUsesNonExemptEncryption": false
       },
-      "runtimeVersion": "1.0.7",
+      "runtimeVersion": "1.0.8",
       "associatedDomains": [
         "applinks:gobuyme.shop",
         "applinks:gobuyme.shop"
@@ -82,7 +82,7 @@
     "android": {
       "package": "dev.bubblebarrel.gobuyme",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/adaptive-icon.png",
+        "foregroundImage": "./assets/christmas-adaptive-icon.png",
         "backgroundColor": "#FF521B",
         "googleServicesFile": "./google-services.json"
       },
@@ -95,7 +95,7 @@
         "android.permission.ACCESS_COARSE_LOCATION",
         "android.permission.ACCESS_FINE_LOCATION"
       ],
-      "runtimeVersion": "1.0.7",
+      "runtimeVersion": "1.0.8",
       "intentFilters": [
         {
           "action": "VIEW",
