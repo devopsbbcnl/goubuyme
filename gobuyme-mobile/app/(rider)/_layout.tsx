@@ -1,5 +1,6 @@
 import { Tabs } from 'expo-router';
-import { AppState, StatusBar } from 'react-native';
+import { AppState, StatusBar, StyleSheet } from 'react-native';
+import { TourTarget } from '@/components/tour/TourTarget';
 import { useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
@@ -50,6 +51,8 @@ export default function RiderLayout() {
           paddingTop: 8,
           height: 56 + insets.bottom + 8,
         },
+        // Lets a guided tour point at the tab-bar buttons (TourTarget covers the whole bar).
+        tabBarBackground: () => <TourTarget id="rider.tabs" style={[StyleSheet.absoluteFill, { backgroundColor: T.surface }]} />,
         tabBarLabelStyle: {
           fontSize: 10,
           fontWeight: '600',

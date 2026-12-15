@@ -1131,3 +1131,33 @@ html[data-mode="dark"] .topbar .logo { background: #fff; }
   .otp-row { gap: 5px; }
   .vendor-grid { grid-template-columns: 1fr; }
 }
+
+/* ── Getting-started checklist (vendor / rider dashboards) ─────────────────── */
+.gs-card { padding: 18px 20px; margin-bottom: 24px; }
+.gs-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 10px; }
+.gs-track { height: 6px; border-radius: 999px; background: var(--surface2); overflow: hidden; margin-bottom: 6px; }
+.gs-fill { height: 100%; border-radius: 999px; background: var(--brand); transition: width .3s; }
+.gs-list { list-style: none; margin: 0; padding: 0; }
+.gs-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); color: var(--text); text-decoration: none; }
+a.gs-row:hover .gs-title { color: var(--brand); }
+.gs-check { width: 22px; height: 22px; border-radius: 9999px; border: 2px solid var(--line); flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 800; color: #fff; }
+.gs-check.done { background: var(--success); border-color: var(--success); }
+.gs-title { display: block; font-size: 14px; font-weight: 600; }
+.gs-title.done { color: var(--muted); text-decoration: line-through; }
+.gs-hint { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+.gs-chev { font-size: 20px; color: var(--muted); }
+
+/* ── Guided tour (Driver.js popover, restyled to the design system) ─────────── */
+.driver-popover.gbm-tour { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: var(--r); padding: 18px; max-width: 340px; font-family: var(--font); box-shadow: 0 12px 32px rgba(0,0,0,.28); }
+.driver-popover.gbm-tour .driver-popover-title { font-family: var(--font); font-size: 17px; font-weight: 700; color: var(--text); }
+.driver-popover.gbm-tour .driver-popover-description { font-family: var(--font); font-size: 14px; line-height: 1.5; color: var(--muted); }
+.driver-popover.gbm-tour .driver-popover-progress-text { font-size: 11px; font-weight: 700; letter-spacing: .5px; text-transform: uppercase; color: var(--brand); }
+.driver-popover.gbm-tour .driver-popover-footer { gap: 8px; margin-top: 16px; }
+.driver-popover.gbm-tour .driver-popover-footer button { font-family: var(--font); text-shadow: none; border-radius: var(--r); padding: 8px 14px; font-size: 13px; font-weight: 700; border: 1px solid var(--line); background: var(--surface); color: var(--text); }
+.driver-popover.gbm-tour .driver-popover-next-btn { background: var(--brand) !important; border-color: var(--brand) !important; color: #fff !important; }
+.driver-popover.gbm-tour .driver-popover-close-btn { color: var(--muted); }
+.driver-popover.gbm-tour .gbm-tour-skip { border: none !important; background: none !important; padding-left: 0 !important; color: var(--muted) !important; font-weight: 600 !important; margin-right: auto; }
+.driver-popover.gbm-tour .driver-popover-arrow-side-left.driver-popover-arrow { border-left-color: var(--surface); }
+.driver-popover.gbm-tour .driver-popover-arrow-side-right.driver-popover-arrow { border-right-color: var(--surface); }
+.driver-popover.gbm-tour .driver-popover-arrow-side-top.driver-popover-arrow { border-top-color: var(--surface); }
+.driver-popover.gbm-tour .driver-popover-arrow-side-bottom.driver-popover-arrow { border-bottom-color: var(--surface); }

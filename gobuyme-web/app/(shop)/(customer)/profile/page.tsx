@@ -13,6 +13,7 @@ import Image from 'next/image';
 import api from '@/services/api';
 import { uploadImage } from '@/services/upload';
 import { AnalyticsConsentRow } from '@/components/AnalyticsConsentRow';
+import { ReplayTourRow } from '@/components/tour/ReplayTourRow';
 
 interface Order {
   id: string;
@@ -605,6 +606,7 @@ export default function ProfilePage() {
                 </label>
               </div>
               {user && <AnalyticsConsentRow style={{ marginTop: 16 }} />}
+              {user?.role === 'customer' && <ReplayTourRow tourId="customer.home" style={{ marginTop: 16 }} />}
             </div>
 
             {/* Quick links */}

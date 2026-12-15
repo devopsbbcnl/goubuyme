@@ -89,7 +89,7 @@ export function RiderSidebar({ isOpen, onClose }: SidebarProps) {
           {NAV.map(n => {
             const active = n.href === '/rider' ? pathname === '/rider' : pathname?.startsWith(n.href);
             return (
-              <Link key={n.href} href={n.href} className={`v-nav-item${active ? ' active' : ''}`} onClick={onClose}>
+              <Link key={n.href} href={n.href} data-tour={`nav:${n.href}`} className={`v-nav-item${active ? ' active' : ''}`} onClick={onClose}>
                 <span>{n.icon}</span>
                 <span>{n.label}</span>
               </Link>

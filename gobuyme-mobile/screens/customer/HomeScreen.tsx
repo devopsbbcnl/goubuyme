@@ -14,6 +14,7 @@ import { useAddress } from '@/context/AddressContext';
 import { useStateFilter } from '@/context/StateContext';
 import { NIGERIA_STATES } from '@/constants/nigeriaStates';
 import { BottomNav } from '@/components/layout/BottomNav';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
 import { router } from 'expo-router';
 import { NotificationBell } from '@/components/NotificationBell';
 import { Ionicons } from '@expo/vector-icons';
@@ -192,6 +193,9 @@ export default function HomeScreen() {
   const [vendorPromos, setVendorPromos] = useState<VendorPromo[]>([]);
   const [referralCode, setReferralCode] = useState('');
   const promoRef = useRef<FlatList>(null);
+
+  // Waits until a state is in effect: the state picker may open on top of the screen first.
+  useAutoTour('customer.home', !loading && !!selectedState && !stateModal && !addrModal && !filterModal);
   const isUserScrolling = useRef(false);
 
   // Open the state picker only when location gave us nothing to go on (denied/unavailable, no saved state).
@@ -348,6 +352,7 @@ export default function HomeScreen() {
         <View style={styles.header}>
           <View style={{ gap: 2 }}>
             {/* State selector */}
+            <TourTarget id="customer.state">
             <TouchableOpacity onPress={() => setStateModal(true)} activeOpacity={0.75}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
                 <Ionicons name={isManual ? 'location-sharp' : 'navigate'} size={14} color={T.primary} />
@@ -358,6 +363,7 @@ export default function HomeScreen() {
                 {selectedState ?? (locationStatus === 'detecting' ? 'Finding you…' : 'Select State')}
               </Text>
             </TouchableOpacity>
+            </TourTarget>
 
             {/* Deliver-to address (secondary row) */}
             {hasAddresses && selected && (
@@ -375,6 +381,7 @@ export default function HomeScreen() {
 
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
             <NotificationBell route="/notifications" />
+            <TourTarget id="customer.cart">
             <TouchableOpacity onPress={() => router.push('/cart')} style={[styles.cartBtn, { backgroundColor: T.surface }]}>
               <Ionicons name="cart-outline" size={20} color={T.text} />
               {count > 0 && (
@@ -383,15 +390,18 @@ export default function HomeScreen() {
                 </View>
               )}
             </TouchableOpacity>
+            </TourTarget>
           </View>
         </View>
 
         {/* Search bar + filter */}
         <View style={styles.searchRow}>
+          <TourTarget id="customer.search" style={{ flex: 1 }}>
           <TouchableOpacity onPress={() => router.push('/search')} activeOpacity={0.8} style={[styles.searchBar, { backgroundColor: T.surface, borderColor: T.border }]}>
             <Ionicons name="search-outline" size={18} color={T.textMuted} />
             <Text style={[styles.searchPlaceholder, { color: T.textMuted }]}>Search for food or restaurant...</Text>
           </TouchableOpacity>
+          </TourTarget>
           <TouchableOpacity
             onPress={() => setFilterModal(true)}
             style={[styles.filterBtn, { backgroundColor: T.surface, borderColor: filtersActive ? T.primary : T.border }]}
@@ -662,11 +672,13 @@ export default function HomeScreen() {
         )}
       </ScrollView>
 
+      <TourTarget id="customer.nav">
       <BottomNav active="home" onPress={(tab) => {
         if (tab === 'orders') router.push('/orders');
         if (tab === 'favorites') router.push('/favorites');
         if (tab === 'profile') router.push('/profile');
       }} />
+      </TourTarget>
 
       {/* Address picker modal */}
       <Modal visible={addrModal} transparent animationType="slide">

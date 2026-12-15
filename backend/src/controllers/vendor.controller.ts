@@ -32,6 +32,7 @@ import { reviewVendorFilter } from '../services/reviewAccess';
 // Who is asking (set by optionalAuth on the public routes); used to hide the review-only demo vendor.
 const viewer = (req: Request) => (req as AuthRequest).user;
 import { parseTimeToMinutes } from '../services/storeHours.service';
+import { recordSearchMiss } from '../services/data/searchMiss';
 import { getVendorVocabulary } from '../config/vendorTerminology';
 import { actingVendorWhere } from '../middleware/vendorContext';
 import { branchBusinessName, syncBranchesWithParent } from '../services/branch.service';
@@ -1861,6 +1862,9 @@ export const unifiedSearch = catchAsync(async (req: Request, res: Response) => {
       : Promise.resolve([]),
   ]);
 
+  if (vendors.length === 0 && menuItems.length === 0) {
+    recordSearchMiss({ term: searchTerm, state, category, searchType, userId: viewer(req)?.userId });
+  }
   return apiResponse.success(res, 'Search results fetched.', { vendors, menuItems });
 });
 
@@ -1907,6 +1911,9 @@ export const searchMenuItems = catchAsync(async (req: Request, res: Response) =>
     take: 60,
   });
 
+  if (items.length === 0) {
+    recordSearchMiss({ term: search, state, category, searchType: 'menu_items', userId: viewer(req)?.userId });
+  }
   return apiResponse.success(res, 'Items fetched.', items);
 });
 

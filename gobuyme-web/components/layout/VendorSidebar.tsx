@@ -137,7 +137,7 @@ export function VendorSidebar({ isOpen, onClose }: SidebarProps) {
         {NAV.filter(n => !(isManager && OWNER_ONLY_HREFS.includes(n.href))).map(n => {
           const active = n.href === '/vendor' ? pathname === '/vendor' : pathname?.startsWith(n.href);
           return (
-            <Link key={n.href} href={n.href} className={`v-nav-item${active ? ' active' : ''}`} onClick={onClose}>
+            <Link key={n.href} href={n.href} data-tour={`nav:${n.href}`} className={`v-nav-item${active ? ' active' : ''}`} onClick={onClose}>
               <span>{n.icon}</span>
               <span>{n.href === '/vendor/menu' ? terms.section : n.label}</span>
             </Link>

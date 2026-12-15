@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import prisma from '../config/db';
+import { signupOrigin } from '../services/signupOrigin';
 import { apiResponse } from '../utils/apiResponse';
 import { verifyUploads } from '../services/uploadVerification.service';
 import { encryptId, readId, maskId } from '../utils/crypto';
@@ -1674,6 +1675,7 @@ export const adminCreateVendor = catchAsync(async (req: AuthRequest, res: Respon
         referralCode,
         isEmailVerified: true,
         isActive: true,
+        ...signupOrigin(req, 'admin'),
         ...(phone?.trim() ? { phone: phone.trim() } : {}),
       },
     });
@@ -1788,6 +1790,7 @@ export const createAdminUser = catchAsync(async (req: AuthRequest, res: Response
       referralCode,
       isEmailVerified: true,
       isActive: true,
+      ...signupOrigin(req, 'admin'),
     },
     select: { id: true, name: true, email: true, role: true, createdAt: true },
   });
@@ -1929,6 +1932,7 @@ export const adminCreateRider = catchAsync(async (req: AuthRequest, res: Respons
         referralCode,
         isEmailVerified: true,
         isActive: true,
+        ...signupOrigin(req, 'admin'),
         ...(phone?.trim() ? { phone: phone.trim() } : {}),
       },
     });

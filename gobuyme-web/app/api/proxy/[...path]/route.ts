@@ -23,11 +23,15 @@ async function callBackend(
   body: string | undefined,
   token: string | undefined,
   locationId?: string | null,
+  origin?: string | null,
 ) {
   return fetch(`${BACKEND}/${path}${search}`, {
     method,
     headers: {
       'Content-Type': 'application/json',
+      // So the backend records website sign-ups as channel "web", with the first landing's source.
+      'X-Client': 'web',
+      ...(origin ? { 'X-Signup-Origin': origin.slice(0, 300) } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       // Which of a vendor's locations (main business or branch) this call is for.
       ...(locationId ? { 'X-Vendor-Id': locationId } : {}),
@@ -81,7 +85,9 @@ async function proxyRequest(req: NextRequest, pathSegments: string[]) {
 
   const token = req.cookies.get('gbm_access')?.value;
   const locationId = req.headers.get('x-vendor-id');
-  let upstream = await callBackend(path, req.method, search, body, token, locationId);
+  // First landing of this browser (set by lib/signupOrigin.ts); the backend only reads it when creating an account.
+  const origin = req.cookies.get('gbm_origin')?.value ?? null;
+  let upstream = await callBackend(path, req.method, search, body, token, locationId, origin);
 
   // Access token missing or expired — try a silent refresh once, for any endpoint.
   let refreshedAccess: string | undefined;
@@ -93,7 +99,7 @@ async function proxyRequest(req: NextRequest, pathSegments: string[]) {
       if (refreshed) {
         refreshedAccess = refreshed.accessToken;
         refreshedRefresh = refreshed.refreshToken;
-        upstream = await callBackend(path, req.method, search, body, refreshedAccess, locationId);
+        upstream = await callBackend(path, req.method, search, body, refreshedAccess, locationId, origin);
       }
     }
   }

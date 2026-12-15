@@ -39,7 +39,7 @@ Technical and usage data
 IP address, device type, app version, and error reports so we can fix faults and keep the service secure. We only record product usage analytics (which screens are used) if you have allowed it, and you can switch that off in Settings.
 
 Advertising measurement cookies (website only)
-If you click "Accept" on our website's cookie notice, we use the Meta Pixel and Google Analytics. They record which pages you visit and actions such as signing up, adding to cart, starting checkout and completing a purchase (with the order value and an order reference), along with your browser, device and IP address. We do not send them your name, email, phone number, address or payment details. If you click "No thanks", they are not loaded. Change your choice any time with "Cookie settings" at the bottom of every page.
+If you click "Accept" on our website's cookie notice, we use the Meta Pixel and Google Analytics. They record which pages you visit and actions such as signing up, adding to cart, starting checkout and completing a purchase (with the order value and an order reference), along with your browser, device and IP address. We do not send them your name, email, phone number, address or payment details. With the same choice, we keep a small cookie saying which link or campaign first brought you to our website (for example "instagram" and a campaign name), and save it with your account if you sign up, so we can see which campaigns bring new customers. If you click "No thanks", none of these are used. Change your choice any time with "Cookie settings" at the bottom of every page.
 
 Your choices and consents
 When you accepted these terms and which version, and whether you agreed to receive promotions.`,

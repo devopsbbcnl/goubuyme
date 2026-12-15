@@ -10,6 +10,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { useStateFilter } from '@/context/StateContext';
 import api from '@/services/api';
+import { useAutoTour } from '@/components/tour/useTour';
 
 interface Vendor {
   id: string; businessName: string; category: string; city: string;
@@ -44,6 +45,7 @@ const FOOD_CATEGORIES = [
 export function HomeClient() {
   const { user, loading } = useAuth();
   const { selectedState, isManual, stateReady } = useStateFilter();
+  useAutoTour('customer.home', !loading && stateReady && user?.role === 'customer');
   const router = useRouter();
   const [slide, setSlide] = useState(0);
   const [vendors, setVendors] = useState<Vendor[]>([]);

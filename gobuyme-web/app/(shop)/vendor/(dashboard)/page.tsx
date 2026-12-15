@@ -7,6 +7,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Confirm';
 import { PhoneVerifyBanner } from '@/components/ui/PhoneVerification';
+import { useAutoTour } from '@/components/tour/useTour';
+import { GettingStartedCard } from '@/components/tour/GettingStartedCard';
 
 interface Stats { todayOrders: number; todayRevenue: number; pendingOrders: number; isOpen: boolean; }
 interface RecentOrder { id: string; orderNumber: string; status: string; subtotal: number; createdAt: string; customer: string; }
@@ -52,6 +54,8 @@ export default function VendorDashboard() {
   const [orders, setOrders] = useState<RecentOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
+
+  useAutoTour('vendor.dashboard', !loading);
 
   useEffect(() => {
     Promise.all([
@@ -121,7 +125,7 @@ export default function VendorDashboard() {
           <h1 className="t-page">Dashboard</h1>
           <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>Overview of your store performance</p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div data-tour="vendor.storeToggle" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <span style={{ fontSize: 13, fontWeight: 600 }}>{stats?.isOpen ? '🟢 Store is Open' : '🔴 Store is Closed'}</span>
           <label className="switch">
             <input type="checkbox" checked={stats?.isOpen ?? false} onChange={toggle} disabled={toggling} />
@@ -130,10 +134,12 @@ export default function VendorDashboard() {
         </div>
       </div>
 
+      <GettingStartedCard tourTarget="vendor.checklist" />
+
       {loading ? (
         <div className="kpi-grid">{[...Array(4)].map((_, i) => <div key={i} className="sk" style={{ height: 82 }} />)}</div>
       ) : (
-        <div className="kpi-grid">
+        <div className="kpi-grid" data-tour="vendor.stats">
           <div className="kpi-card"><div className="kpi-label">Today's Orders</div><div className="kpi-val">{stats?.todayOrders ?? 0}</div></div>
           <div className="kpi-card"><div className="kpi-label">Today's Revenue</div><div className="kpi-val">₦{(stats?.todayRevenue ?? 0).toLocaleString()}</div></div>
           <div className="kpi-card"><div className="kpi-label">Pending Orders</div><div className="kpi-val" style={{ color: 'var(--warning)' }}>{stats?.pendingOrders ?? 0}</div></div>

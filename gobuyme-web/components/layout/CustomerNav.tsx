@@ -279,7 +279,7 @@ export function CustomerNav({ showPromoBar = true, promoText }: Props) {
 
           {/* State selector */}
           <div className="city-dropdown-wrap" ref={cityRef}>
-            <button className="city-btn" onClick={() => setCityOpen(o => !o)} aria-label="Select state">
+            <button data-tour="customer.state" className="city-btn" onClick={() => setCityOpen(o => !o)} aria-label="Select state">
               <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" style={{ flexShrink: 0, color: 'var(--brand)' }}>
                 <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
               </svg>
@@ -321,7 +321,7 @@ export function CustomerNav({ showPromoBar = true, promoText }: Props) {
           </div>
 
           {/* Search */}
-          <form className="search-wrap" onSubmit={handleSearch}>
+          <form data-tour="customer.search" className="search-wrap" onSubmit={handleSearch}>
             <select
               value={searchType}
               onChange={e => setSearchType(e.target.value as 'all' | 'vendors' | 'menu_items')}
@@ -374,11 +374,11 @@ export function CustomerNav({ showPromoBar = true, promoText }: Props) {
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
                   {unread > 0 && <span className="cart-badge">{unread > 99 ? '99+' : unread}</span>}
                 </Link>
-                <Link href="/cart" className="icon-btn" aria-label="Cart">
+                <Link href="/cart" data-tour="customer.cart" className="icon-btn" aria-label="Cart">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
                   {totalCount > 0 && <span className={`cart-badge${bump ? ' bump' : ''}`}>{totalCount}</span>}
                 </Link>
-                <Link href="/profile" className="nav-avatar" style={{ display: 'flex', alignItems: 'center' }}>
+                <Link href="/profile" data-tour="customer.account" className="nav-avatar" style={{ display: 'flex', alignItems: 'center' }}>
                   <div className="avatar" style={{ width: 34, height: 34, fontSize: 13, ...(user.avatar ? {} : { background: 'rgba(255,255,255,0.12)', backdropFilter: 'blur(8px)', WebkitBackdropFilter: 'blur(8px)', border: '1px solid rgba(255,255,255,0.25)' }) }}>
                     {user.avatar ? <img src={user.avatar} alt="" /> : initials(user.name ?? 'U')}
                   </div>

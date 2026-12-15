@@ -6,6 +6,7 @@ import { BarChart } from '@/components/ui/BarChart';
 import { Badge } from '@/components/ui/Badge';
 import { api } from '@/lib/api';
 import { useIsMobile } from '@/hooks/useIsMobile';
+import { useAdminAutoTour } from '@/components/tour/AdminTour';
 
 const MONTHS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', 'D'];
 
@@ -57,6 +58,7 @@ export default function DashboardPage() {
   const isMobile = useIsMobile();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
+  useAdminAutoTour(!loading);
 
   const fetchDashboard = async () => {
     setLoading(true);

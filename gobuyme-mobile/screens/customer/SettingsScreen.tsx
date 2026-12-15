@@ -10,6 +10,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Constants from 'expo-constants';
 import { AnalyticsConsentSection } from '@/components/AnalyticsConsentSection';
+import { useTour } from '@/components/tour/TourProvider';
 
 const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 const WEBSITE_URL = process.env.EXPO_PUBLIC_WEBSITE_URL || 'https://gobuyme.shop';
@@ -38,6 +39,7 @@ const MODAL_TITLE: Record<PrefKey, string> = {
 };
 
 export default function SettingsScreen() {
+  const { replay } = useTour();
   const { theme: T, isDark, toggleTheme } = useTheme();
   const insets = useSafeAreaInsets();
   const [prefs, setPrefs] = useState<Prefs>(DEFAULT_PREFS);
@@ -133,6 +135,13 @@ export default function SettingsScreen() {
           sub: 'See latest updates',
           control: <Ionicons name="chevron-forward" size={14} color={T.textMuted} />,
           onPress: () => router.push('/whats-new' as any),
+        },
+        {
+          icon: 'compass-outline',
+          label: 'Replay app tour',
+          sub: 'A quick walk through the main screen',
+          control: <Ionicons name="chevron-forward" size={14} color={T.textMuted} />,
+          onPress: () => replay('customer.home'),
         },
         {
           icon: 'chatbubble-ellipses-outline',

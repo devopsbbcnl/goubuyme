@@ -8,6 +8,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Confirm';
 import { PhoneVerifyBanner } from '@/components/ui/PhoneVerification';
+import { useAutoTour } from '@/components/tour/useTour';
+import { GettingStartedCard } from '@/components/tour/GettingStartedCard';
 
 // Flat shape returned by GET /riders/me/stats (see rider.controller.ts getRiderDashboardStats)
 interface Stats { todayDeliveries: number; todayEarnings: number; weeklyEarnings: number[]; rating: number; isOnline: boolean; nearbyJobs: number; }
@@ -54,6 +56,8 @@ export default function RiderDashboard() {
   const [deliveries, setDeliveries] = useState<Delivery[]>([]);
   const [loading, setLoading] = useState(true);
   const [toggling, setToggling] = useState(false);
+
+  useAutoTour('rider.dashboard', !loading);
 
   useEffect(() => {
     Promise.all([
@@ -127,7 +131,7 @@ export default function RiderDashboard() {
           <h1 className="t-page">Dashboard</h1>
           <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>Your delivery overview</p>
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
+        <div data-tour="rider.onlineToggle" style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
           <span style={{ fontSize: 13, fontWeight: 600 }}>{stats?.isOnline ? '🟢 Online' : '🔴 Offline'}</span>
           <label className="switch">
             <input type="checkbox" checked={stats?.isOnline ?? false} onChange={toggle} disabled={toggling} />
@@ -136,10 +140,12 @@ export default function RiderDashboard() {
         </div>
       </div>
 
+      <GettingStartedCard tourTarget="rider.checklist" />
+
       {loading ? (
         <div className="kpi-grid">{[...Array(3)].map((_, i) => <div key={i} className="sk" style={{ height: 82 }} />)}</div>
       ) : (
-        <div className="kpi-grid">
+        <div className="kpi-grid" data-tour="rider.stats">
           <div className="kpi-card"><div className="kpi-label">Today's Deliveries</div><div className="kpi-val">{stats?.todayDeliveries ?? 0}</div></div>
           <div className="kpi-card"><div className="kpi-label">Today's Earnings</div><div className="kpi-val" style={{ color: 'var(--rider)' }}>₦{(stats?.todayEarnings ?? 0).toLocaleString()}</div></div>
           <div className="kpi-card"><div className="kpi-label">This Week</div><div className="kpi-val">₦{(stats?.weeklyEarnings ?? []).reduce((s, v) => s + v, 0).toLocaleString()}</div></div>

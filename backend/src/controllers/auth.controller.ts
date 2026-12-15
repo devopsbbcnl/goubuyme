@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
+import { signupOrigin } from '../services/signupOrigin';
 import { OAuth2Client } from 'google-auth-library';
 import prisma from '../config/db';
 import { apiResponse } from '../utils/apiResponse';
@@ -177,6 +178,7 @@ export const register = catchAsync(async (req: Request, res: Response) => {
         referredById,
         ...(phone?.trim() ? { phone: phone.trim() } : {}),
         ...signupConsent(req.body, 'register'),
+        ...signupOrigin(req),
       },
     });
 
@@ -544,6 +546,7 @@ export const googleAuth = catchAsync(async (req: Request, res: Response) => {
           referralCode: generateReferralCode(),
           referredById,
           ...signupConsent(req.body, 'google'),
+          ...signupOrigin(req),
         },
       });
 
@@ -638,6 +641,7 @@ export const appleAuth = catchAsync(async (req: Request, res: Response) => {
             referralCode: generateReferralCode(),
             referredById,
             ...signupConsent(req.body, 'apple'),
+            ...signupOrigin(req),
           },
         });
         await tx.customer.create({ data: { userId: newUser.id } });

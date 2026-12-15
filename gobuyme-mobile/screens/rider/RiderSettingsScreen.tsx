@@ -17,6 +17,7 @@ import Constants from 'expo-constants';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DeleteAccountModal from '@/components/DeleteAccountModal';
 import { AnalyticsConsentSection } from '@/components/AnalyticsConsentSection';
+import { useTour } from '@/components/tour/TourProvider';
 
 type NavApp = 'google_maps' | 'waze' | 'in_app';
 
@@ -32,6 +33,7 @@ const comingSoon = (label: string) =>
 const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
 export default function RiderSettingsScreen() {
+	const { replay } = useTour();
 	const { theme: T, isDark, toggleTheme } = useTheme();
 	const insets = useSafeAreaInsets();
 
@@ -175,6 +177,13 @@ export default function RiderSettingsScreen() {
 					sub: 'See latest updates',
 					control: <Ionicons name="chevron-forward" size={14} color={T.textMuted} />,
 					onPress: () => router.push('/whats-new' as any),
+				},
+				{
+					icon: 'compass-outline',
+					label: 'Replay app tour',
+					sub: 'A quick walk through the main screen',
+					control: <Ionicons name="chevron-forward" size={14} color={T.textMuted} />,
+					onPress: () => replay('rider.dashboard'),
 				},
 				{
 					icon: 'chatbubble-ellipses-outline',
