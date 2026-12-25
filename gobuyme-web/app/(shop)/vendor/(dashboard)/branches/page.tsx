@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import api, { setActiveLocationId } from '@/services/api';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Confirm';
+import { HelpNote } from '@/components/tour/HelpBits';
 
 interface Manager {
   id: string; name: string; email: string; phone: string | null; isActive: boolean; hasDevice: boolean;
@@ -272,6 +273,9 @@ export default function VendorLocationsPage() {
         Every branch is its own store: separate menu, stock, hours and orders, listed on its own to customers.
         You manage all of them from this account, and can give each branch manager their own login.
       </p>
+      <HelpNote title="What a branch manager can do" style={{ marginBottom: 24, maxWidth: 660 }}>
+        A manager runs their branch day to day: orders, menu, stock and hours. Payouts, your commission plan, locations and verification stay with you, the owner.
+      </HelpNote>
 
       {loading ? <div className="sk" style={{ height: 160 }} /> : (
         <>

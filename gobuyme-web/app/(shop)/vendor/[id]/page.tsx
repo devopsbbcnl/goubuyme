@@ -12,6 +12,8 @@ import { track } from '@/services/analytics';
 import { trackAdEvent } from '@/services/marketingTags';
 import { PhoneVerifiedBadge } from '@/components/ui/PhoneVerification';
 import { DEFAULT_TERMINOLOGY, VendorTerminology } from '@/lib/vendorTerminology';
+import { useAutoTour } from '@/components/tour/useTour';
+import { TourHelpButton } from '@/components/tour/HelpBits';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -286,6 +288,8 @@ export default function VendorDetailPage() {
 
   // ── Loading / not found ───────────────────────────────────────────────────
 
+  useAutoTour('customer.store', !loading && !!vendor && !drawerItem);
+
   if (loading) return (
     <div className="page-body">
       <div className="inner">
@@ -328,7 +332,7 @@ export default function VendorDetailPage() {
 
       <div className="inner">
         {/* Vendor info card */}
-        <div className="card" style={{ display: 'flex', gap: 20, padding: 24, marginTop: -40, position: 'relative', zIndex: 1, marginBottom: 32 }}>
+        <div className="card" data-tour="store.info" style={{ display: 'flex', gap: 20, padding: 24, marginTop: -40, position: 'relative', zIndex: 1, marginBottom: 32 }}>
           {vendor.logo && (
             <Image src={vendor.logo} alt={vendor.businessName} width={72} height={72} style={{ borderRadius: 8, objectFit: 'cover', flexShrink: 0, border: '3px solid var(--surface)', ...positionStyle(vendor.logoPosition) }} />
           )}
@@ -343,9 +347,12 @@ export default function VendorDetailPage() {
                 )}
                 {vendor.phoneVerified && <PhoneVerifiedBadge />}
               </div>
-              <span className={`badge-open${vendor.isOpen ? '' : ' badge-closed'}`} style={{ flexShrink: 0 }}>
-                {vendor.isOpen ? '● Open' : '● Closed'}
-              </span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
+                <span className={`badge-open${vendor.isOpen ? '' : ' badge-closed'}`}>
+                  {vendor.isOpen ? '● Open' : '● Closed'}
+                </span>
+                <TourHelpButton tourId="customer.store" />
+              </div>
             </div>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 16px', fontSize: 13, color: 'var(--muted)', marginBottom: 6 }}>
               <span>{vendor.city}{vendor.state ? `, ${vendor.state}` : ''}</span>
@@ -410,9 +417,10 @@ export default function VendorDetailPage() {
             </div>
           ) : (
             <div className="menu-grid">
-              {filtered.map(item => (
+              {filtered.map((item, idx) => (
                 <div
                   key={item.id}
+                  data-tour={idx === 0 ? 'store.firstItem' : undefined}
                   className={`menu-card${(!item.isAvailable || !vendor.isOpen) ? ' unavailable' : ''}`}
                   style={{ cursor: 'pointer' }}
                   onClick={() => router.push(`/item/${item.id}`)}
@@ -426,6 +434,11 @@ export default function VendorDetailPage() {
                     <div className="name">{item.name}</div>
                     <ItemDesc description={item.description} />
                     <div className="price">₦{item.price.toLocaleString()}</div>
+                    {hasOptions(item) && (
+                      <span style={{ display: 'inline-block', alignSelf: 'flex-start', fontSize: 10, fontWeight: 700, background: 'var(--brand-tint)', color: 'var(--brand)', padding: '2px 8px', borderRadius: 'var(--r-pill)', margin: '4px 0' }}>
+                        Drinks &amp; choices
+                      </span>
+                    )}
                     <button
                       className={`add-btn${item.isAvailable && !vendor.isOpen ? ' closed' : ''}`}
                       disabled={!item.isAvailable}

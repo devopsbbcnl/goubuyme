@@ -13,13 +13,16 @@ import { useRiderLocation } from '@/hooks/useRiderLocation';
 import TrackingMap, { type TrackingMapHandle } from '@/components/maps/TrackingMap';
 import DeliveryPinModal from '@/components/DeliveryPinModal';
 import api from '@/services/api';
+import { liveEtaLabel } from '@/utils/eta';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { ScreenHelpButton } from '@/components/tour/HelpBits';
 
 const DEFAULT_VENDOR_COORD: [number, number] = [7.0348, 5.4836];
 const DEFAULT_CUSTOMER_COORD: [number, number] = [7.0421, 5.4912];
 
 const DELIVERY_STEPS = [
-  { label: 'Heading to vendor', sub: 'ETA 3 min', icon: 'navigate', cta: 'Arrived at Vendor' },
+  { label: 'Heading to vendor', sub: 'Collect the order', icon: 'navigate', cta: 'Arrived at Vendor' },
   { label: 'Order picked up', sub: 'Heading to customer', icon: 'cube', cta: 'Mark as Delivered' },
   { label: 'Delivered', sub: 'Great job', icon: 'checkmark-circle', cta: 'Done' },
 ] as const;
@@ -77,6 +80,16 @@ export default function ActiveDeliveryScreen() {
 
   const { position: riderPosition } = useRiderLocation(user?.id ?? null, isActive);
 
+  // Live distance and time to where the rider is going next (vendor, then customer).
+  // Hidden until there is a GPS fix and a real destination (not the placeholder coordinates).
+  const hasDestination = stepIdx === 0
+    ? !!(params.vendorLat && params.vendorLng)
+    : !!(params.customerLat && params.customerLng);
+  const destination = stepIdx === 0 ? vendorCoord : customerCoord;
+  const etaLabel = isActive && hasDestination
+    ? liveEtaLabel(riderPosition ? { lat: riderPosition.latitude, lng: riderPosition.longitude } : null, { lat: destination[1], lng: destination[0] })
+    : null;
+
   const [advancing, setAdvancing] = useState(false);
   const [pinModalVisible, setPinModalVisible] = useState(false);
   const [pinError, setPinError] = useState<string | null>(null);
@@ -107,6 +120,9 @@ export default function ActiveDeliveryScreen() {
   }, [orderId, stepIdx]);
 
   const waitingForVendor = stepIdx === 0 && vendorConfirmsPickup && !!orderId;
+
+  // Offered only at the start of a delivery, never mid-ride.
+  useAutoTour('rider.delivery', stepIdx === 0 && !pinModalVisible);
 
   const handleCall = () => {
     if (!customerPhone) return;
@@ -222,12 +238,14 @@ export default function ActiveDeliveryScreen() {
         <View style={[styles.jobIdBadge, { backgroundColor: T.primaryTint }]}>
           <Text style={[styles.jobIdText, { color: T.primary }]}>{orderNumber}</Text>
         </View>
+        <ScreenHelpButton tourId="rider.delivery" />
       </View>
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={{ paddingBottom: 120 }}
       >
+        <TourTarget id="delivery.map">
         <View style={styles.mapContainer}>
           <TrackingMap
             ref={mapRef}
@@ -245,10 +263,12 @@ export default function ActiveDeliveryScreen() {
             <Text style={styles.liveText}>LIVE</Text>
           </View>
 
-          <View style={styles.etaChip}>
-            <Ionicons name="flash" size={11} color={T.primary} />
-            <Text style={styles.etaText}>{stepIdx === 0 ? '3 min' : '8 min'} away</Text>
-          </View>
+          {isActive ? (
+            <View style={styles.etaChip}>
+              <Ionicons name="flash" size={11} color={T.primary} />
+              <Text style={styles.etaText}>{etaLabel ?? 'Finding your location…'}</Text>
+            </View>
+          ) : null}
 
           {stepIdx < 2 && (
             <TouchableOpacity
@@ -261,7 +281,9 @@ export default function ActiveDeliveryScreen() {
             </TouchableOpacity>
           )}
         </View>
+        </TourTarget>
 
+        <TourTarget id="delivery.status">
         <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
           <View style={styles.statusRow}>
             <View style={[styles.statusIcon, { backgroundColor: `${T.primary}1A` }]}>
@@ -285,8 +307,10 @@ export default function ActiveDeliveryScreen() {
             ))}
           </View>
         </View>
+        </TourTarget>
 
         {stepIdx === 0 && pickupPin ? (
+          <TourTarget id="delivery.pickupCode">
           <View style={[styles.card, { backgroundColor: T.primaryTint, borderColor: T.primary }]}>
             <Text style={[styles.pinLabel, { color: T.primary }]}>PICKUP CODE</Text>
             <Text style={[styles.pinValue, { color: T.text }]}>{pickupPin.split('').join('  ')}</Text>
@@ -296,8 +320,10 @@ export default function ActiveDeliveryScreen() {
                 : 'Show this code to the vendor so they know you are the assigned rider.'}
             </Text>
           </View>
+          </TourTarget>
         ) : null}
 
+        <TourTarget id="delivery.customer">
         <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
           <View style={styles.customerHeader}>
             <View style={[styles.customerAvatar, { backgroundColor: T.surface3 }]}>
@@ -332,17 +358,28 @@ export default function ActiveDeliveryScreen() {
             <Text style={[styles.customerPhone, { color: T.textSec }]}>{customerPhone || '—'}</Text>
           </View>
         </View>
+        </TourTarget>
 
+        <TourTarget id="delivery.earnings">
         <View style={[styles.earningsRow, { backgroundColor: T.surface, borderColor: T.border }]}>
           <Text style={[styles.earningsLabel, { color: T.textSec }]}>Your earnings for this delivery</Text>
           <Text style={[styles.earningsVal, { color: '#1A9E5F' }]}>+₦{Math.round(fee * 0.85).toLocaleString()}</Text>
         </View>
+        </TourTarget>
+
+        {stepIdx === 1 ? (
+          <Text style={[styles.pinTip, { color: T.textSec }]}>
+            At the door, ask the customer for their 4-digit delivery PIN. You need it to mark the order delivered.
+          </Text>
+        ) : null}
       </ScrollView>
 
       <View style={[styles.ctaBar, { paddingBottom: insets.bottom + 16, backgroundColor: T.bg, borderTopColor: T.border }]}>
-        <PrimaryButton onPress={advanceStep} loading={advancing} disabled={advancing || waitingForVendor}>
-          {waitingForVendor ? 'Waiting for vendor to confirm pickup' : step.cta}
-        </PrimaryButton>
+        <TourTarget id="delivery.cta">
+          <PrimaryButton onPress={advanceStep} loading={advancing} disabled={advancing || waitingForVendor}>
+            {waitingForVendor ? 'Waiting for vendor to confirm pickup' : step.cta}
+          </PrimaryButton>
+        </TourTarget>
       </View>
 
       <DeliveryPinModal
@@ -393,4 +430,5 @@ const styles = StyleSheet.create({
   pinLabel:       { fontSize: 11, fontWeight: '800', letterSpacing: 1 },
   pinValue:       { fontSize: 34, fontWeight: '800', marginTop: 6, letterSpacing: 4 },
   pinHint:        { fontSize: 12, lineHeight: 17, marginTop: 6 },
+  pinTip:         { fontSize: 12, lineHeight: 17, marginHorizontal: 20, marginTop: 10 },
 });

@@ -19,6 +19,8 @@ import api from '@/services/api';
 import MfaCodeModal from '@/components/MfaCodeModal';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { KeyboardAvoidingWrapper } from '@/components/ui/KeyboardAvoidingWrapper';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { HelpNote, ScreenHelpButton } from '@/components/tour/HelpBits';
 
 const NIGERIAN_BANKS = [
 	{ name: 'Access Bank', code: '044' },
@@ -68,6 +70,11 @@ interface EarningsSummary {
 	totalDeliveries: number;
 }
 
+/** Where earnings go. A fleet rider is paid through the company's bank account. */
+type PayoutVia =
+	| { type: 'SELF' }
+	| { type: 'COMPANY'; companyId: string; companyName: string; companyHasAccount: boolean };
+
 interface PayoutRecord {
 	id: string;
 	vendor: string;
@@ -87,6 +94,7 @@ export default function RiderEarningsScreen() {
 	const [refreshing, setRefreshing] = useState(false);
 
 	const [payoutAccount, setPayoutAccount] = useState<PayoutAccount | null>(null);
+	const [payoutVia, setPayoutVia] = useState<PayoutVia>({ type: 'SELF' });
 	const [showBankForm, setShowBankForm] = useState(false);
 	const [showBankPicker, setShowBankPicker] = useState(false);
 	const [accNumber, setAccNumber] = useState('');
@@ -111,6 +119,7 @@ export default function RiderEarningsScreen() {
 			if (mfaRes.status === 'fulfilled') setMfaEnabled(mfaRes.value.data.data.mfaEnabled);
 			if (statsRes.status === 'fulfilled') {
 				const s = statsRes.value.data.data;
+				if (s.payoutVia) setPayoutVia(s.payoutVia);
 				setSummary({
 					todayEarnings: s.todayEarnings ?? 0,
 					weeklyEarnings: s.weeklyEarnings ?? Array(7).fill(0),
@@ -188,6 +197,8 @@ export default function RiderEarningsScreen() {
 		}
 	};
 
+	useAutoTour('rider.earnings', !loading && !showBankPicker && !mfaModal);
+
 	if (loading) {
 		return (
 			<View style={{ flex: 1, backgroundColor: T.bg, alignItems: 'center', justifyContent: 'center' }}>
@@ -219,7 +230,7 @@ export default function RiderEarningsScreen() {
 					<Ionicons name="arrow-back" size={22} color={T.text} />
 				</TouchableOpacity>
 				<Text style={[styles.title, { color: T.text }]}>Earnings</Text>
-				<View style={{ width: 38 }} />
+				<ScreenHelpButton tourId="rider.earnings" />
 			</View>
 
 			<KeyboardAvoidingWrapper keyboardVerticalOffset={insets.top}>
@@ -243,13 +254,16 @@ export default function RiderEarningsScreen() {
 						<View style={{ flex: 1 }}>
 							<Text style={[styles.pendingTitle, { color: '#F5A623' }]}>Pending Payout</Text>
 							<Text style={[styles.pendingSub, { color: T.textSec }]}>
-								{formatMoney(summary?.pendingPayout ?? 0)} will be transferred within 24 hrs
+								{payoutVia.type === 'COMPANY'
+									? `${formatMoney(summary?.pendingPayout ?? 0)} will be paid to ${payoutVia.companyName} at the next evening payout (7 PM)`
+									: `${formatMoney(summary?.pendingPayout ?? 0)} will be paid to your bank at the next evening payout (7 PM)`}
 							</Text>
 						</View>
 					</View>
 				)}
 
 				{/* Summary grid */}
+				<TourTarget id="riderEarnings.summary">
 				<View style={styles.summaryGrid}>
 					{summaryCards.map((card) => (
 						<View
@@ -262,6 +276,7 @@ export default function RiderEarningsScreen() {
 						</View>
 					))}
 				</View>
+				</TourTarget>
 
 				{/* Weekly chart */}
 				<View style={[styles.chartCard, { backgroundColor: T.surface, borderColor: T.border }]}>
@@ -297,7 +312,7 @@ export default function RiderEarningsScreen() {
 				</View>
 
 				{/* Payout history */}
-				<View>
+				<TourTarget id="riderEarnings.history">
 					<Text style={[styles.sectionTitle, { color: T.text }]}>Payout History</Text>
 					{payouts.length === 0 ? (
 						<View style={[styles.emptyState, { backgroundColor: T.surface, borderColor: T.border }]}>
@@ -343,10 +358,30 @@ export default function RiderEarningsScreen() {
 							})}
 						</View>
 					)}
-				</View>
+				</TourTarget>
 
 				{/* Payout Account */}
-				<View>
+				<TourTarget id="riderEarnings.account">
+					{payoutVia.type === 'COMPANY' ? (
+						<>
+							<Text style={[styles.sectionTitle, { color: T.text }]}>How you are paid</Text>
+							<View style={[styles.bankCard, { backgroundColor: T.surface, borderColor: T.border }]}>
+								<Ionicons name="business-outline" size={20} color={T.primary} />
+								<View style={{ flex: 1 }}>
+									<Text style={[styles.bankName, { color: T.text }]}>Paid through {payoutVia.companyName}</Text>
+									<Text style={[styles.bankAccNumber, { color: T.textSec }]}>
+										Your earnings go into your company's bank account every evening at 7 PM. Your company pays you on its own arrangements.
+									</Text>
+								</View>
+							</View>
+							<HelpNote style={{ marginTop: 10 }} title="Questions about your pay?">
+								{payoutVia.companyHasAccount
+									? 'Riders in a fleet cannot add their own bank account. Ask your company when and how it pays you.'
+									: 'Your company has not added its bank account yet, so your earnings are waiting safely. Ask your company to add it.'}
+							</HelpNote>
+						</>
+					) : (
+					<>
 					<View style={styles.sectionRow}>
 						<Text style={[styles.sectionTitle, { color: T.text }]}>Payout Account</Text>
 						{payoutAccount && (
@@ -378,7 +413,13 @@ export default function RiderEarningsScreen() {
 							<Ionicons name="add-circle-outline" size={20} color={T.primary} />
 							<Text style={[styles.addBankText, { color: T.primary }]}>Add Payout Account</Text>
 						</TouchableOpacity>
-					) : (
+					) : null}
+					{!showBankForm && !payoutAccount ? (
+						<HelpNote style={{ marginTop: 10 }} title="Why add an account?">
+							Your earnings are paid into this account every evening at 7 PM. Until you add one, they wait here and nothing is lost.
+						</HelpNote>
+					) : null}
+					{!showBankForm ? null : (
 						<View style={[styles.bankFormCard, { backgroundColor: T.surface, borderColor: T.border }]}>
 							<TouchableOpacity
 								style={[styles.bankPickerBtn, { backgroundColor: T.surface2, borderColor: T.border }]}
@@ -440,7 +481,9 @@ export default function RiderEarningsScreen() {
 							</View>
 						</View>
 					)}
-				</View>
+					</>
+					)}
+				</TourTarget>
 			</ScrollView>
 			</KeyboardAvoidingWrapper>
 

@@ -236,6 +236,7 @@ export const handleWebhook = async (req: Request, res: Response) => {
         include: {
           riderEarnings: { include: { rider: { select: { userId: true } } } },
           vendorPayouts: { include: { vendor: { select: { userId: true, businessName: true } } } },
+          company: { select: { userId: true } },
         },
       });
       if (batch) {
@@ -245,15 +246,25 @@ export const handleWebhook = async (req: Request, res: Response) => {
           prisma.payoutBatch.update({ where: { id: batch.id }, data: { status: 'COMPLETED', processedAt: new Date() } }),
         ]);
 
-        const riderTotal = batch.riderEarnings.reduce((s, e) => s + e.netAmount, 0);
-        for (const userId of [...new Set(batch.riderEarnings.map(e => e.rider.userId))]) {
-          notifyUser(userId, {
-            role: 'RIDER',
-            title: 'Payout Received! 🎉',
-            body: `₦${riderTotal.toLocaleString()} has landed in your bank account.`,
+        const riderTotal = Math.round(batch.riderEarnings.reduce((s, e) => s + e.netAmount, 0) * 100) / 100;
+        if (batch.company) {
+          // A fleet payout lands in the company's account; its riders were told at send time.
+          notifyUser(batch.company.userId, {
+            title: 'Fleet payout received! 🎉',
+            body: `₦${riderTotal.toLocaleString()} for your riders' deliveries has landed in your bank account.`,
             type: 'payout',
             data: { transferCode: data.transfer_code },
           }).catch(() => {});
+        } else {
+          for (const userId of [...new Set(batch.riderEarnings.map(e => e.rider.userId))]) {
+            notifyUser(userId, {
+              role: 'RIDER',
+              title: 'Payout Received! 🎉',
+              body: `₦${riderTotal.toLocaleString()} has landed in your bank account.`,
+              type: 'payout',
+              data: { transferCode: data.transfer_code },
+            }).catch(() => {});
+          }
         }
 
         const vendorTotals = new Map<string, { userId: string; total: number }>();

@@ -29,6 +29,12 @@ export const sendBroadcastSchema = Joi.object({
     then: Joi.string().trim().min(3).max(3000).optional().allow(''),
     otherwise: Joi.forbidden(),
   }),
+  // A picture at the top of the email (uploaded to our media storage; the service checks where it lives).
+  emailImageUrl: Joi.when('sendEmail', {
+    is: true,
+    then: Joi.string().trim().uri({ scheme: ['https'] }).max(500).optional().allow('', null),
+    otherwise: Joi.forbidden(),
+  }),
 });
 
 export const broadcastAudienceQuery = Joi.object({

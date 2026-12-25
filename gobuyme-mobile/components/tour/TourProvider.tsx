@@ -38,6 +38,8 @@ interface TourContextValue {
   maybeAutoStart: (tourId: TourId) => void;
   /** Opens the tour's screen and runs the tour from the start. */
   replay: (tourId: TourId) => void;
+  /** Runs a tour from the start on the screen already open (a screen's own "?" button). */
+  runNow: (tourId: TourId) => void;
   activeTourId: TourId | null;
 }
 
@@ -256,6 +258,12 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
     router.navigate(TOURS[id].home as never);
   }, []);
 
+  const runNow = useCallback((id: TourId) => {
+    if (!sessionKey) return;
+    autoStarted.current.add(`${sessionKey}:${id}`);
+    start(id, 0);
+  }, [sessionKey, start]);
+
   // Android back button closes the tour instead of leaving the screen underneath it.
   useEffect(() => {
     if (!tourId) return;
@@ -266,8 +274,8 @@ export function TourProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
 
   const value = useMemo(
-    () => ({ register, maybeAutoStart, replay, activeTourId: tourId }),
-    [register, maybeAutoStart, replay, tourId],
+    () => ({ register, maybeAutoStart, replay, runNow, activeTourId: tourId }),
+    [register, maybeAutoStart, replay, runNow, tourId],
   );
 
   const onLayout = (e: LayoutChangeEvent) => {

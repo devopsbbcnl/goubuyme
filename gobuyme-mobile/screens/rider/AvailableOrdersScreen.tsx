@@ -10,6 +10,8 @@ import { shadows } from '@/theme';
 import api from '@/services/api';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import * as Location from 'expo-location';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { ScreenHelpButton } from '@/components/tour/HelpBits';
 
 // Current position for nearest-first sorting. Never blocks the list: if permission is missing
 // or no fix comes quickly, the backend falls back to the rider's last saved position.
@@ -91,6 +93,8 @@ export default function AvailableOrdersScreen() {
 
   useEffect(() => { fetchJobs(); }, [fetchJobs]);
 
+  useAutoTour('rider.jobs', !loading && !accepting);
+
   const handleRefresh = useCallback(() => {
     setRefreshing(true);
     fetchJobs();
@@ -140,9 +144,12 @@ export default function AvailableOrdersScreen() {
           <Text style={[styles.headerTitle, { color: T.text }]}>Available Jobs</Text>
           <Text style={styles.headerSub}>● {jobs.length} order{jobs.length !== 1 ? 's' : ''} near you</Text>
         </View>
-        <TouchableOpacity onPress={handleRefresh} style={[styles.refreshBtn, { backgroundColor: T.primaryTint }]}>
-          <Text style={[styles.refreshText, { color: T.primary }]}>Refresh</Text>
-        </TouchableOpacity>
+        <ScreenHelpButton tourId="rider.jobs" />
+        <TourTarget id="jobs.refresh">
+          <TouchableOpacity onPress={handleRefresh} style={[styles.refreshBtn, { backgroundColor: T.primaryTint }]}>
+            <Text style={[styles.refreshText, { color: T.primary }]}>Refresh</Text>
+          </TouchableOpacity>
+        </TourTarget>
       </View>
 
       {activeDelivery && (
@@ -180,7 +187,9 @@ export default function AvailableOrdersScreen() {
         <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 }}>
           <Text style={{ fontSize: 40 }}>📭</Text>
           <Text style={[{ fontSize: 16, fontWeight: '700' }, { color: T.text }]}>No jobs nearby</Text>
-          <Text style={[{ fontSize: 13 }, { color: T.textSec }]}>Pull down to refresh</Text>
+          <Text style={[{ fontSize: 13, textAlign: 'center', lineHeight: 19, paddingHorizontal: 40 }, { color: T.textSec }]}>
+            Jobs only reach you while you are online, so check that you are online on Home. Then tap Refresh to look again.
+          </Text>
         </View>
       ) : (
         <ScrollView
@@ -190,9 +199,9 @@ export default function AvailableOrdersScreen() {
             <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={T.primary} colors={[T.primary]} />
           }
         >
-          {jobs.map(job => (
+          {jobs.map((job, idx) => (
+            <TourTarget key={job.orderId} id={idx === 0 ? 'jobs.firstCard' : `jobs.card.${job.orderId}`}>
             <View
-              key={job.orderId}
               style={[
                 styles.jobCard,
                 { backgroundColor: T.surface, borderColor: T.border },
@@ -285,6 +294,7 @@ export default function AvailableOrdersScreen() {
                 </TouchableOpacity>
               </View>
             </View>
+            </TourTarget>
           ))}
         </ScrollView>
       )}

@@ -13,7 +13,7 @@ const mockSendEmailBatch = jest.fn();
 jest.mock('../email.service', () => ({ emailLayout: (c: string) => c, sendEmailBatch: (...a: unknown[]) => mockSendEmailBatch(...a) }));
 process.env.JWT_ACCESS_SECRET = 'test-secret';
 
-import { audienceWhere, audienceNotificationRole, send, BroadcastError, broadcastEmailHtml, fillMergeFields } from '../broadcast.service';
+import { audienceWhere, audienceNotificationRole, send, BroadcastError, broadcastEmailHtml, fillMergeFields, formatEmailText, emailImageProblem } from '../broadcast.service';
 
 const input = { title: 'Heads up', body: 'We are down tonight', audience: 'VENDORS' as const };
 
@@ -191,6 +191,49 @@ describe('send', () => {
       const html = broadcastEmailHtml('T', 'Go to https://gobuyme.shop/vendor/menu now <script>', ada, 'SERVICE', 'u1');
       expect(html).toContain('<a href="https://gobuyme.shop/vendor/menu"');
       expect(html).toContain('&lt;script&gt;');
+    });
+
+    it('puts the picture at the top, linked to the site, with the title as alt text', () => {
+      const html = broadcastEmailHtml('Merry Christmas', 'x', ada, 'PROMOTIONAL', 'u1', 'https://media.test/promos/a/card.jpg');
+      expect(html).toMatch(/<a href="[^"]+"[^>]*><img src="https:\/\/media\.test\/promos\/a\/card\.jpg" alt="Merry Christmas"/);
+      expect(html.indexOf('<img')).toBeLessThan(html.indexOf('<h2'));
+      expect(broadcastEmailHtml('T', 'x', ada, 'SERVICE', 'u1')).not.toContain('<img');
+    });
+  });
+
+  describe('email formatting', () => {
+    it('turns on bold, italic and named links', () => {
+      expect(formatEmailText('**Merry Christmas** to *you*')).toBe('<strong>Merry Christmas</strong> to <em>you</em>');
+      expect(formatEmailText('Visit [our site](https://gobuyme.shop).'))
+        .toBe('Visit <a href="https://gobuyme.shop" style="color:#FF521B;">our site</a>.');
+    });
+
+    it('keeps closing punctuation out of bare links', () => {
+      expect(formatEmailText('See https://gobuyme.shop.')).toBe('See <a href="https://gobuyme.shop" style="color:#FF521B;">https://gobuyme.shop</a>.');
+    });
+
+    it('never lets tags or non-web links through', () => {
+      expect(formatEmailText('<img src=x onerror=alert(1)>')).toBe('&lt;img src=x onerror=alert(1)&gt;');
+      expect(formatEmailText('[click](javascript:alert(1))')).not.toContain('<a');
+      expect(formatEmailText('[x](https://a.test/"onmouseover="y)')).not.toMatch(/href="[^"]*"onmouseover/);
+    });
+
+    it('leaves stray asterisks and asterisks inside links alone', () => {
+      expect(formatEmailText('2 * 3 * 4')).toBe('2 * 3 * 4');
+      expect(formatEmailText('https://a.test/*x*')).toBe('<a href="https://a.test/*x*" style="color:#FF521B;">https://a.test/*x*</a>');
+    });
+  });
+
+  describe('email picture', () => {
+    const env = { R2_MEDIA_PUBLIC_URL: 'https://media.test' } as NodeJS.ProcessEnv;
+    it('accepts only our own JPG/PNG/GIF media files', () => {
+      expect(emailImageProblem('https://media.test/promos/a/card.jpg', env)).toBeNull();
+      expect(emailImageProblem('https://elsewhere.test/card.jpg', env)).toMatch(/other sites/);
+      expect(emailImageProblem('https://media.test/promos/a/card.webp', env)).toMatch(/WebP/);
+    });
+
+    it('refuses a picture on a broadcast that is not emailed', async () => {
+      await expect(send('admin1', { ...input, emailImageUrl: 'https://media.test/promos/a/card.jpg' })).rejects.toThrow('not selected');
     });
   });
 

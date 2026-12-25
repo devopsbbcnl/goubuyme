@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context/ThemeContext';
 import api from '@/services/api';
+import { HelpNote } from '@/components/tour/HelpBits';
 import { KeyboardAvoidingWrapper } from '@/components/ui/KeyboardAvoidingWrapper';
 
 import { uploadKycImage as uploadImage } from '@/utils/kycUpload';
@@ -156,6 +157,10 @@ export default function VendorBusinessVerificationScreen() {
         <Text style={[styles.sub, { color: T.textSec }]}>
           Submit your CAC registration to unlock the Business Verified badge. Required for restaurants, pharmacies, and registered businesses.
         </Text>
+
+        <HelpNote title="Why verify?" icon="shield-checkmark-outline" style={{ marginBottom: 20 }}>
+          Customers see your badge on your store, and verified stores can be listed ahead of unverified ones. ID Verified, then Business Verified (CAC), then Premium Verified (an approved license). GoBuyMe reviews each document, and its status shows on this screen.
+        </HelpNote>
 
         {loading ? (
           <ActivityIndicator color={T.primary} style={{ marginTop: 40 }} />

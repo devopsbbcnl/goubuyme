@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { shadows } from '@/theme';
 import api from '@/services/api';
 import { CenteredKeyboardModal } from '@/components/ui/CenteredKeyboardModal';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { HelpNote, ScreenHelpButton } from '@/components/tour/HelpBits';
 
 // Recommended dimensions for graphic designers — matches the customer homescreen
 // carousel card at ~1.86:1 aspect ratio.
@@ -214,6 +216,8 @@ export default function VendorPromotionsScreen() {
     setModalVisible(true);
   };
 
+  useAutoTour('vendor.promotions', !loading && !modalVisible);
+
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: T.bg, alignItems: 'center', justifyContent: 'center' }}>
@@ -230,7 +234,9 @@ export default function VendorPromotionsScreen() {
         <TouchableOpacity onPress={() => router.navigate('/(vendor)/profile' as any)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
           <Ionicons name="arrow-back" size={22} color={T.text} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: T.text }]}>Promotions</Text>
+        <Text style={[styles.headerTitle, { color: T.text, flex: 1, marginLeft: 12 }]}>Promotions</Text>
+        <ScreenHelpButton tourId="vendor.promotions" />
+        <TourTarget id="promos.add">
         <TouchableOpacity
           onPress={handleAddPress}
           style={[
@@ -242,11 +248,13 @@ export default function VendorPromotionsScreen() {
           <Ionicons name="add" size={18} color={isTier2 ? '#fff' : T.textMuted} />
           <Text style={[styles.addBtnText, { color: isTier2 ? '#fff' : T.textMuted }]}>Add</Text>
         </TouchableOpacity>
+        </TourTarget>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
 
         {/* Tier banner */}
+        <TourTarget id="promos.plan">
         <View style={[
           styles.tierBanner,
           { backgroundColor: isTier2 ? '#FF521B18' : T.surface, borderColor: isTier2 ? '#FF521B40' : T.border },
@@ -259,7 +267,16 @@ export default function VendorPromotionsScreen() {
               ? 'Create promo cards for the customer app homescreen carousel. Each card is reviewed by GoBuyMe first, then you set it live.'
               : 'Upgrade to the Growth Plan to create promotions visible to customers on the homescreen.'}
           </Text>
+          {!isTier2 && (
+            <TouchableOpacity onPress={() => router.push('/(vendor)/earnings' as any)} style={{ marginTop: 8 }}>
+              <Text style={{ color: T.primary, fontWeight: '700', fontSize: 13 }}>See plans in Earnings →</Text>
+            </TouchableOpacity>
+          )}
         </View>
+        </TourTarget>
+        <HelpNote title="How a promo card works" style={{ marginBottom: 16 }}>
+          Your card appears in the carousel at the top of the customer home screen and opens your store when tapped. GoBuyMe reviews each card first. Once approved, tap Set Active. One card is live at a time, and editing a card sends it back for review.
+        </HelpNote>
 
         {/* Image spec guide (Tier 2 only) */}
         {isTier2 && (

@@ -12,6 +12,10 @@ interface Company {
   id: string; userId: string; companyName: string; registrationNumber: string | null;
   address: string; city: string; state: string; approvalStatus: CompanyStatus; createdAt: string;
   ownerName: string; ownerEmail: string; ownerPhone: string | null; riders: number;
+  /** The fleet's bank account, masked. Riders in the fleet cannot add their own. */
+  payoutAccount: { bankName: string; accountName: string; accountNumberMasked: string; hasTransferRecipient: boolean } | null;
+  /** Fleet earnings not yet paid into the company's account. */
+  owed: number;
 }
 
 const fmtDate = (iso: string) =>
@@ -117,17 +121,17 @@ export default function CompaniesPage() {
 
       <div style={{ background: T.surface, border: `1px solid ${T.border}`, borderRadius: 4, overflow: 'hidden' }}>
         <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch' }}>
-          <table style={{ width: '100%', minWidth: 760, borderCollapse: 'collapse' }}>
+          <table style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: T.surface2 }}>
-                {['Company', 'Owner', 'Location', 'Riders', 'Status', ...(canAct ? ['Actions'] : [])].map(h => (
+                {['Company', 'Owner', 'Location', 'Riders', 'Payout account', 'Status', ...(canAct ? ['Actions'] : [])].map(h => (
                   <th key={h} style={{ padding: '11px 16px', fontSize: 11, fontWeight: 700, color: T.textSec, textAlign: 'left', textTransform: 'uppercase', letterSpacing: '0.4px', whiteSpace: 'nowrap' }}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
               {!loading && companies.length === 0 && (
-                <tr><td colSpan={6} style={{ padding: 32, textAlign: 'center', fontSize: 13, color: T.textSec }}>No companies found.</td></tr>
+                <tr><td colSpan={canAct ? 7 : 6} style={{ padding: 32, textAlign: 'center', fontSize: 13, color: T.textSec }}>No companies found.</td></tr>
               )}
               {companies.map(c => (
                 <tr key={c.id} style={{ borderTop: `1px solid ${T.border}` }}>
@@ -143,6 +147,17 @@ export default function CompaniesPage() {
                   </td>
                   <td style={{ padding: '13px 16px', fontSize: 12, color: T.textSec }}>{c.address}, {c.city}</td>
                   <td style={{ padding: '13px 16px', fontSize: 13, fontWeight: 600, color: T.text }}>{c.riders}</td>
+                  <td style={{ padding: '13px 16px' }}>
+                    {c.payoutAccount ? (
+                      <>
+                        <div style={{ fontSize: 12, color: T.text }}>{c.payoutAccount.bankName} · {c.payoutAccount.accountNumberMasked}</div>
+                        <div style={{ fontSize: 11, color: T.textMuted }}>{c.payoutAccount.accountName}</div>
+                      </>
+                    ) : (
+                      <div style={{ fontSize: 12, color: T.warning, fontWeight: 600 }}>Not added</div>
+                    )}
+                    {c.owed > 0 && <div style={{ fontSize: 11, color: T.textSec, marginTop: 2 }}>₦{c.owed.toLocaleString()} waiting</div>}
+                  </td>
                   <td style={{ padding: '13px 16px' }}><Badge status={c.approvalStatus} /></td>
                   {canAct && (
                     <td style={{ padding: '13px 16px' }}>

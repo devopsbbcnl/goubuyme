@@ -7,6 +7,7 @@ import { useSearchParams } from 'next/navigation';
 import { useStateFilter } from '@/context/StateContext';
 import Image from 'next/image';
 import api from '@/services/api';
+import { HelpNote } from '@/components/tour/HelpBits';
 
 interface PromoVendor {
   id: string;
@@ -147,6 +148,10 @@ function DealsContent() {
             </span>
           )}
         </div>
+
+        <HelpNote title="Using a code" style={{ marginBottom: 20 }}>
+          Where a deal shows a code, enter it in the Promo code box at checkout to get the discount or free delivery.
+        </HelpNote>
 
         {loading ? (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 20 }}>

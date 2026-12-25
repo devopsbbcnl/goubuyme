@@ -1,4 +1,4 @@
-import { resizeForUpload } from '@/lib/imageResize';
+import { resizeForUpload, type ResizeOptions } from '@/lib/imageResize';
 
 export type UploadPurpose = 'kyc' | 'avatar' | 'logo' | 'cover' | 'menu' | 'promo' | 'media';
 
@@ -32,8 +32,10 @@ const sessionTicket: TicketFetcher = async (purpose, contentType) => {
  * a public image address. Photos are shrunk first and never cropped.
  * `fetchTicket` lets pages that hold their own token (the setup pages) ask for the ticket themselves.
  */
-export async function uploadImage(file: File, purpose: UploadPurpose, fetchTicket: TicketFetcher = sessionTicket): Promise<string> {
-  const prepared = await resizeForUpload(file);
+export async function uploadImage(
+  file: File, purpose: UploadPurpose, fetchTicket: TicketFetcher = sessionTicket, resize: ResizeOptions = {},
+): Promise<string> {
+  const prepared = await resizeForUpload(file, resize);
   if (!ALLOWED.includes(prepared.type)) throw new Error('Please choose a JPG, PNG or WebP image.');
 
   const ticket = await fetchTicket(purpose, prepared.type);

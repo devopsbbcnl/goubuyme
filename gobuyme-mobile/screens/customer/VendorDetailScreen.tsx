@@ -13,6 +13,7 @@ import { shadows } from '@/theme';
 import api from '@/services/api';
 import { track } from '@/services/analytics';
 import { PhoneVerifiedBadge } from '@/components/ui/PhoneVerifiedBadge';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
 import { DEFAULT_TERMINOLOGY, VendorTerminology } from '@/utils/vendorTerminology';
 
 type VerificationBadge = 'UNVERIFIED' | 'ID_VERIFIED' | 'BUSINESS_VERIFIED' | 'PREMIUM_VERIFIED';
@@ -169,6 +170,8 @@ export default function VendorDetailScreen() {
     return 'Hours not listed';
   }
 
+  useAutoTour('customer.store', !loading && !error);
+
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: T.bg }}>
@@ -225,11 +228,12 @@ export default function VendorDetailScreen() {
           <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}>
             <Ionicons name="chevron-back" size={20} color="#fff" />
           </TouchableOpacity>
+          <TourTarget id="store.favorite" style={styles.heartBtn}>
           <TouchableOpacity
             onPress={toggleFavorite}
             disabled={favoriteSaving}
             style={[
-              styles.heartBtn,
+              styles.heartBtnInner,
               isFavorite && { backgroundColor: T.primary },
               favoriteSaving && { opacity: 0.7 },
             ]}
@@ -238,9 +242,11 @@ export default function VendorDetailScreen() {
           >
             <Ionicons name={isFavorite ? 'heart' : 'heart-outline'} size={18} color="#fff" />
           </TouchableOpacity>
+          </TourTarget>
         </View>
 
         {/* Store info */}
+        <TourTarget id="store.info">
         <View style={[styles.infoBlock, { paddingTop: 16 }]}>
           <View style={styles.infoRow}>
             <View style={{ flex: 1 }}>
@@ -284,6 +290,7 @@ export default function VendorDetailScreen() {
             </View>
           </View>
         </View>
+        </TourTarget>
 
         {/* Other locations of this business: each is a separate store, so switching changes the menu */}
         {!!vendor.otherLocations?.length && (
@@ -338,11 +345,12 @@ export default function VendorDetailScreen() {
                 <Text style={[{ fontSize: 14, color: T.textSec }]}>{`No ${terms.itemPlural.toLowerCase()} available`}</Text>
               </View>
             ) : (
-              menuItems.map(item => {
+              menuItems.map((item, idx) => {
                 const qty = getQty(item.id);
+                const hasExtras = (item.drinkOptions?.length ?? 0) > 0 || (item.optionGroups?.length ?? 0) > 0;
                 return (
+                  <TourTarget key={item.id} id={idx === 0 ? 'store.firstItem' : `store.item.${item.id}`}>
                   <View
-                    key={item.id}
                     style={[styles.menuItem, { backgroundColor: T.surface, borderColor: T.border, opacity: vendor.isOpen ? 1 : 0.5 }]}
                   >
                     <TouchableOpacity
@@ -383,6 +391,11 @@ export default function VendorDetailScreen() {
                           </Text>
                         ) : null}
                         <Text style={[styles.menuPrice, { color: T.primary }]}>₦{item.price.toLocaleString()}</Text>
+                        {hasExtras ? (
+                          <View style={[styles.extrasTag, { backgroundColor: T.primaryTint }]}>
+                            <Text style={[styles.extrasTagText, { color: T.primary }]}>Drinks & choices</Text>
+                          </View>
+                        ) : null}
                       </View>
                     </TouchableOpacity>
                     <View style={{ paddingRight: 12, justifyContent: 'center' }}>
@@ -441,6 +454,7 @@ export default function VendorDetailScreen() {
                       )}
                     </View>
                   </View>
+                  </TourTarget>
                 );
 
               })
@@ -495,7 +509,8 @@ const styles = StyleSheet.create({
   coverGrad:          { ...StyleSheet.absoluteFillObject, backgroundColor: 'rgba(0,0,0,0.25)' },
   backBtn:            { position: 'absolute', top: 48, left: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
   backBtnStandalone:  { position: 'absolute', top: 56, left: 16, width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center', zIndex: 10 },
-  heartBtn:           { position: 'absolute', top: 48, right: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
+  heartBtn:           { position: 'absolute', top: 48, right: 16, width: 36, height: 36 },
+  heartBtnInner:      { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(0,0,0,0.5)', alignItems: 'center', justifyContent: 'center' },
   infoBlock:          { paddingHorizontal: 20 },
   infoRow:            { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between' },
   vendorName:         { fontSize: 22, fontWeight: '800', letterSpacing: -0.5 },
@@ -515,6 +530,8 @@ const styles = StyleSheet.create({
   menuName:           { fontSize: 14, fontWeight: '700' },
   menuDesc:           { fontSize: 11, marginTop: 2, lineHeight: 16 },
   menuPrice:          { fontSize: 16, fontWeight: '800', marginTop: 6 },
+  extrasTag:          { alignSelf: 'flex-start', borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, marginTop: 6 },
+  extrasTagText:      { fontSize: 10, fontWeight: '700' },
   addBtn:             { width: 32, height: 32, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   stepper:            { alignItems: 'center', gap: 8 },
   stepBtn:            { width: 28, height: 28, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },

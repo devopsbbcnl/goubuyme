@@ -862,7 +862,8 @@ export const getAdminOrderDetail = catchAsync(async (req: Request, res: Response
 
 // GET /admin/payouts
 export const getAdminPayouts = catchAsync(async (_req: Request, res: Response) => {
-  const [vendorPending, vendorCompleted, riderPending, riderCompleted] = await Promise.all([
+  // Earnings made in a fleet are paid to the company, so they get a company row, not a rider row.
+  const [vendorPending, vendorCompleted, riderPending, riderCompleted, companyPending, companyCompleted] = await Promise.all([
     prisma.vendorPayout.groupBy({
       by: ['vendorId'],
       where: { payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
@@ -875,15 +876,29 @@ export const getAdminPayouts = catchAsync(async (_req: Request, res: Response) =
     }),
     prisma.earning.groupBy({
       by: ['riderId'],
-      where: { payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
+      where: { companyId: null, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
       _sum: { netAmount: true },
     }),
     prisma.earning.groupBy({
       by: ['riderId'],
-      where: { payoutStatus: PayoutStatus.COMPLETED },
+      where: { companyId: null, payoutStatus: PayoutStatus.COMPLETED },
+      _max: { createdAt: true },
+    }),
+    prisma.earning.groupBy({
+      by: ['companyId'],
+      where: { companyId: { not: null }, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
+      _sum: { netAmount: true },
+    }),
+    prisma.earning.groupBy({
+      by: ['companyId'],
+      where: { companyId: { not: null }, payoutStatus: PayoutStatus.COMPLETED },
       _max: { createdAt: true },
     }),
   ]);
+  const allCompanyIds = [...new Set([
+    ...companyPending.map(c => c.companyId!),
+    ...companyCompleted.map(c => c.companyId!),
+  ])];
 
   const allVendorIds = [...new Set([
     ...vendorPending.map(v => v.vendorId),
@@ -894,7 +909,7 @@ export const getAdminPayouts = catchAsync(async (_req: Request, res: Response) =
     ...riderCompleted.map(r => r.riderId),
   ])];
 
-  const [vendors, riders] = await Promise.all([
+  const [vendors, riders, companies] = await Promise.all([
     prisma.vendor.findMany({
       where: { id: { in: allVendorIds } },
       select: { id: true, businessName: true },
@@ -903,7 +918,14 @@ export const getAdminPayouts = catchAsync(async (_req: Request, res: Response) =
       where: { id: { in: allRiderIds } },
       select: { id: true, user: { select: { name: true } } },
     }),
+    prisma.logisticsCompany.findMany({
+      where: { id: { in: allCompanyIds } },
+      select: { id: true, companyName: true },
+    }),
   ]);
+  const companyNameMap      = new Map(companies.map(c => [c.id, c.companyName]));
+  const companyPendingMap   = new Map(companyPending.map(c => [c.companyId!, c._sum.netAmount ?? 0]));
+  const companyCompletedMap = new Map(companyCompleted.map(c => [c.companyId!, c._max.createdAt ?? null]));
 
   const vendorNameMap      = new Map(vendors.map(v => [v.id, v.businessName]));
   const riderNameMap       = new Map(riders.map(r => [r.id, r.user.name]));
@@ -936,19 +958,88 @@ export const getAdminPayouts = catchAsync(async (_req: Request, res: Response) =
     };
   });
 
-  return apiResponse.success(res, 'Payouts fetched.', [...vendorRows, ...riderRows]);
+  const companyRows = allCompanyIds.map(id => {
+    const pending = companyPendingMap.get(id) ?? 0;
+    return {
+      id: `c_${id}`,
+      name: companyNameMap.get(id) ?? 'Unknown Company',
+      type: 'Company',
+      amountDue: pending,
+      lastPaidAt: companyCompletedMap.get(id) ?? null,
+      status: pending > 0 ? 'PENDING' : 'PAID',
+    };
+  });
+
+  return apiResponse.success(res, 'Payouts fetched.', [...vendorRows, ...riderRows, ...companyRows]);
 });
 
 // PATCH /admin/payouts/:id/pay
 export const processManualPayout = catchAsync(async (req: AuthRequest, res: Response) => {
-  const { id } = req.params; // "v_{vendorId}" or "r_{riderId}"
+  const { id } = req.params; // "v_{vendorId}", "r_{riderId}" or "c_{companyId}"
   const { initiateTransfer } = await import('../services/paystack.service');
 
-  const isVendor = id.startsWith('v_');
-  const isRider  = id.startsWith('r_');
-  if (!isVendor && !isRider) return apiResponse.error(res, 'Invalid payout ID.', 400);
+  const isVendor  = id.startsWith('v_');
+  const isRider   = id.startsWith('r_');
+  const isCompany = id.startsWith('c_');
+  if (!isVendor && !isRider && !isCompany) return apiResponse.error(res, 'Invalid payout ID.', 400);
 
   const entityId = id.slice(2);
+
+  if (isCompany) {
+    // A fleet's earnings go to the company's account; the company pays its riders.
+    const company = await prisma.logisticsCompany.findUnique({
+      where: { id: entityId },
+      select: { id: true, companyName: true, userId: true, payoutAccount: true },
+    });
+    if (!company) return apiResponse.error(res, 'Company not found.', 404);
+    if (!company.payoutAccount?.paystackRecipientCode) {
+      return apiResponse.error(res, 'Company has no payout account registered.', 400);
+    }
+
+    const pendingRecords = await prisma.earning.findMany({
+      where: { companyId: entityId, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
+      select: { id: true, netAmount: true },
+    });
+    if (!pendingRecords.length) return apiResponse.error(res, 'No pending payout for this company.', 400);
+
+    const amount = Math.round(pendingRecords.reduce((s, r) => s + r.netAmount, 0) * 100) / 100;
+
+    const batch = await prisma.payoutBatch.create({
+      data: { batchDate: new Date(), totalRiderPayout: amount, status: PayoutStatus.PROCESSING, companyId: entityId },
+    });
+
+    await prisma.earning.updateMany({
+      where: { id: { in: pendingRecords.map(r => r.id) } },
+      data: { payoutStatus: PayoutStatus.PROCESSING, payoutBatchId: batch.id },
+    });
+
+    const { transferCode } = await initiateTransfer(
+      company.payoutAccount.paystackRecipientCode,
+      amount,
+      `GoBuyMe Fleet Payout — ${company.companyName}`,
+    );
+
+    await prisma.payoutBatch.update({ where: { id: batch.id }, data: { paystackBatchRef: transferCode } });
+
+    await prisma.auditLog.create({
+      data: {
+        userId: req.user!.userId,
+        action: 'COMPANY_PAYOUT_INITIATED',
+        entity: 'LogisticsCompany',
+        entityId,
+        meta: { amount, transferCode, batchId: batch.id, deliveries: pendingRecords.length },
+      },
+    });
+
+    notifyUser(company.userId, {
+      title: 'Fleet payout initiated 💸',
+      body: `₦${amount.toLocaleString()} for your riders' deliveries has been initiated and will arrive in your bank account shortly.`,
+      type: 'payout',
+      data: { amount, transferCode },
+    }).catch(() => {});
+
+    return apiResponse.success(res, 'Company payout initiated.', { id, amount, transferCode });
+  }
 
   if (isVendor) {
     const vendor = await prisma.vendor.findUnique({
@@ -1026,7 +1117,8 @@ export const processManualPayout = catchAsync(async (req: AuthRequest, res: Resp
   }
 
   const pendingRecords = await prisma.earning.findMany({
-    where: { riderId: entityId, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
+    // Fleet earnings belong to the company and are paid from its row, never to the rider.
+    where: { riderId: entityId, companyId: null, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
     select: { id: true, netAmount: true },
   });
   if (!pendingRecords.length) return apiResponse.error(res, 'No pending payout for this rider.', 400);

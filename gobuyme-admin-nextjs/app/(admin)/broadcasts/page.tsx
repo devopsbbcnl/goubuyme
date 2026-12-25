@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
+import { uploadImage } from '@/lib/upload';
+import { formatEmailText } from '@/lib/emailFormat';
 
 type Audience = 'ALL' | 'CUSTOMERS' | 'VENDORS' | 'RIDERS' | 'LOGISTICS_COMPANIES' | 'USER';
 type EmailType = 'SERVICE' | 'PROMOTIONAL';
@@ -19,6 +21,7 @@ interface Broadcast {
   sendInApp: boolean;
   sendEmail: boolean;
   emailType: EmailType | null;
+  emailImageUrl: string | null;
   emailCount: number;
   authorName: string;
   createdAt: string;
@@ -70,6 +73,8 @@ export default function BroadcastsPage() {
   const [email, setEmail] = useState(false);
   const [emailType, setEmailType] = useState<EmailType>('SERVICE');
   const [emailBody, setEmailBody] = useState('');
+  const [emailImage, setEmailImage] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [exportAudience, setExportAudience] = useState<Audience>('ALL');
   const [exportMarketingOnly, setExportMarketingOnly] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -125,7 +130,8 @@ export default function BroadcastsPage() {
   const emailOnly = email && !inApp;
   const messageOk = body.trim().length >= 3 || (emailOnly && emailBody.trim().length >= 3);
   const valid = title.trim().length >= 3 && messageOk && (audience !== 'USER' || !!target)
-    && (inApp || email) && !mergeInShared && (!email || emailBody.trim().length === 0 || emailBody.trim().length >= 3);
+    && (inApp || email) && !mergeInShared && (!email || emailBody.trim().length === 0 || emailBody.trim().length >= 3)
+    && !uploading;
   const audienceName = audience === 'USER' && target ? target.name : AUDIENCE_LABEL[audience];
   // How many accounts the email will actually go to: a promotion skips those who opted out.
   const emailReach = reach ? (emailType === 'PROMOTIONAL' ? reach.emailPromotional : reach.emailService) : null;
@@ -144,6 +150,42 @@ export default function BroadcastsPage() {
     setConfirming(false);
     const caret = start + tag.length;
     requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(caret, caret); });
+  };
+
+  // Bold / italic / link: wrap the selection (or a placeholder word, left selected so typing replaces it).
+  const wrapSelection = (before: string, after: string, placeholder: string) => {
+    const el = emailBodyRef.current;
+    const start = el?.selectionStart ?? emailBody.length;
+    const end = el?.selectionEnd ?? emailBody.length;
+    const inner = emailBody.slice(start, end) || placeholder;
+    const next = `${emailBody.slice(0, start)}${before}${inner}${after}${emailBody.slice(end)}`;
+    if (next.length > EMAIL_BODY_MAX) return;
+    setEmailBody(next);
+    setConfirming(false);
+    const from = start + before.length;
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(from, from + inner.length); });
+  };
+  const addLink = () => {
+    const url = window.prompt('Link address (starts with https://)', 'https://gobuyme.shop');
+    if (!url) return;
+    if (!/^https?:\/\/\S+$/.test(url.trim())) { setMessage({ text: 'A link must start with https:// and have no spaces.', ok: false }); return; }
+    wrapSelection('[', `](${url.trim()})`, 'link text');
+  };
+
+  // The email picture goes to our own media storage as a JPG/PNG (never WebP: Outlook can't show it),
+  // at most 1200 px wide: emails show it at 520 px, so that is sharp on high-density screens.
+  const pickEmailImage = async (file: File | undefined) => {
+    if (!file) return;
+    setUploading(true);
+    setMessage(null);
+    try {
+      setEmailImage(await uploadImage(file, 'promo', undefined, { maxSide: 1200, emailSafe: true }));
+      setConfirming(false);
+    } catch (e) {
+      setMessage({ text: e instanceof Error ? e.message : 'The picture could not be uploaded.', ok: false });
+    } finally {
+      setUploading(false);
+    }
   };
 
   const exportEmails = async () => {
@@ -173,12 +215,17 @@ export default function BroadcastsPage() {
         title: title.trim(), body: body.trim(), audience, ...(audience === 'USER' && target ? { targetUserId: target.id } : {}),
         sendInApp: inApp,
         sendEmail: email,
-        ...(email ? { emailType, ...(emailBody.trim() ? { emailBody: emailBody.trim() } : {}) } : {}),
+        ...(email ? {
+          emailType,
+          ...(emailBody.trim() ? { emailBody: emailBody.trim() } : {}),
+          ...(emailImage ? { emailImageUrl: emailImage } : {}),
+        } : {}),
       });
       setMessage({ text: res.message, ok: true });
       setTitle('');
       setBody('');
       setEmailBody('');
+      setEmailImage(null);
       setTarget(null);
       setQuery('');
       setConfirming(false);
@@ -335,11 +382,50 @@ export default function BroadcastsPage() {
 
           {email && (
             <div>
+              <span style={label}>Email picture <span style={{ fontWeight: 400 }}>(optional, shown at the top of the email)</span></span>
+              {emailImage ? (
+                <div style={{ display: 'flex', gap: 12, alignItems: 'flex-start', flexWrap: 'wrap' }}>
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={emailImage} alt="Email picture" style={{ width: 260, maxWidth: '100%', height: 'auto', borderRadius: 4, border: `1px solid ${T.border}` }} />
+                  {button('Remove picture', () => { setEmailImage(null); setConfirming(false); }, false, uploading)}
+                </div>
+              ) : (
+                <label style={{
+                  display: 'inline-flex', alignItems: 'center', gap: 8, padding: '9px 16px', borderRadius: 4, fontSize: 13, fontWeight: 700,
+                  border: `1px dashed ${T.border}`, color: T.text, cursor: uploading ? 'wait' : 'pointer', opacity: uploading ? 0.6 : 1,
+                }}>
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/gif" style={{ display: 'none' }} disabled={uploading}
+                    onChange={e => { void pickEmailImage(e.target.files?.[0]); e.target.value = ''; }} />
+                  {uploading ? 'Uploading…' : 'Choose a picture'}
+                </label>
+              )}
+              <div style={{ fontSize: 12, color: T.textMuted, marginTop: 6, lineHeight: 1.5 }}>
+                A landscape card or banner works best; it is shown 520 px wide and links to the website. Some email apps hide pictures
+                until the reader allows them, so put anything important in the text as well. Push and in-app messages stay text only.
+              </div>
+            </div>
+          )}
+
+          {email && (
+            <div>
               <label style={label} htmlFor="bc-email-body">Email message <span style={{ fontWeight: 400 }}>{emailOnly ? '(required if Message is empty)' : '(optional, longer version)'}</span></label>
               <textarea id="bc-email-body" ref={emailBodyRef} style={{ ...input, minHeight: 120, resize: 'vertical' }} value={emailBody} maxLength={EMAIL_BODY_MAX} onChange={e => { setEmailBody(e.target.value); setConfirming(false); }} placeholder="Leave empty to email the message above. Each email opens with “Hi <first name>,”." />
               <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <span style={{ fontSize: 11, color: T.textMuted }}>Insert:</span>
+                  <span style={{ fontSize: 11, color: T.textMuted }}>Format:</span>
+                  {([
+                    ['B', 'Bold: **text**', () => wrapSelection('**', '**', 'bold text'), { fontWeight: 800 }],
+                    ['I', 'Italic: *text*', () => wrapSelection('*', '*', 'italic text'), { fontStyle: 'italic' }],
+                    ['Link', 'Link: [text](https://…)', addLink, {}],
+                  ] as const).map(([name, hint, act, extra]) => (
+                    <button key={name} type="button" title={hint} aria-label={hint}
+                      onMouseDown={e => e.preventDefault()}
+                      onClick={act}
+                      style={{ padding: '3px 10px', borderRadius: 4, fontSize: 11, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', border: `1px solid ${T.border}`, background: 'none', color: T.text, ...extra }}>
+                      {name}
+                    </button>
+                  ))}
+                  <span style={{ fontSize: 11, color: T.textMuted, marginLeft: 6 }}>Insert:</span>
                   {MERGE_FIELDS.map(([key, name]) => (
                     <button key={key} type="button" title={`Adds {{${key}}}, filled in for each person`}
                       onMouseDown={e => e.preventDefault()}
@@ -356,6 +442,7 @@ export default function BroadcastsPage() {
                 <code>{'{{full_name}}'}</code>, <code>{'{{business_name}}'}</code> (store or company name),{' '}
                 <code>{'{{dashboard_link}}'}</code> (vendors go to their menu page). Use them only when &ldquo;In-app and push&rdquo; is off.
                 An email that uses them skips the automatic &ldquo;Hi &lt;name&gt;,&rdquo; line.
+                Formatting: <code>**bold**</code>, <code>*italic*</code>, <code>[link text](https://…)</code>; addresses on their own become links.
               </div>
               {mergeInShared && (
                 <div style={{ fontSize: 12, color: T.error, marginTop: 6 }}>
@@ -375,10 +462,36 @@ export default function BroadcastsPage() {
               <div style={{ fontSize: 12, color: T.textSec }}>
                 {[inApp && 'In-app and push', email && `Email (${emailType === 'PROMOTIONAL' ? 'promotional' : 'service notice'}${emailReach !== null ? `, ${emailReach.toLocaleString()} sent` : ''})`].filter(Boolean).join(' + ')}
               </div>
-              <div style={{ background: T.surface2, borderRadius: 4, padding: 12 }}>
-                <div style={{ fontSize: 13, fontWeight: 800, color: T.text }}>{title.trim()}</div>
-                <div style={{ fontSize: 13, color: T.textSec, marginTop: 4, whiteSpace: 'pre-wrap' }}>{(email && !inApp && emailBody.trim()) || body.trim()}</div>
-              </div>
+              {inApp && (
+                <div style={{ background: T.surface2, borderRadius: 4, padding: 12 }}>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: T.textMuted, marginBottom: 6 }}>PUSH AND IN-APP</div>
+                  <div style={{ fontSize: 13, fontWeight: 800, color: T.text }}>{title.trim()}</div>
+                  <div style={{ fontSize: 13, color: T.textSec, marginTop: 4, whiteSpace: 'pre-wrap' }}>{body.trim()}</div>
+                </div>
+              )}
+              {email && (
+                <div>
+                  <div style={{ fontSize: 11, fontWeight: 700, color: T.textMuted, marginBottom: 6 }}>EMAIL (as it will look; merge fields are filled for each person)</div>
+                  {/* Light like the real email, whatever the admin theme. */}
+                  <div style={{ background: '#F4F4F4', borderRadius: 4, padding: 16 }}>
+                    <div style={{ maxWidth: 600, margin: '0 auto', background: '#fff', borderRadius: 8, padding: '28px 32px', fontFamily: "'Helvetica Neue',Helvetica,Arial,sans-serif" }}>
+                      {emailImage && (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={emailImage} alt={title.trim()} style={{ display: 'block', width: '100%', maxWidth: 520, height: 'auto', borderRadius: 4, margin: '0 0 24px' }} />
+                      )}
+                      <div style={{ margin: '0 0 12px', fontSize: 22, fontWeight: 700, color: '#1A1410' }}>{title.trim()}</div>
+                      {!/\{\{\s*[a-z_]+\s*\}\}/i.test(emailBody.trim() || body.trim()) && (
+                        <p style={{ margin: '0 0 12px', fontSize: 15, color: '#444' }}>Hi {'<first name>'},</p>
+                      )}
+                      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.6, color: '#444', whiteSpace: 'pre-wrap' }}
+                        dangerouslySetInnerHTML={{ __html: formatEmailText(emailBody.trim() || body.trim()) }} />
+                      {emailType === 'PROMOTIONAL' && (
+                        <p style={{ margin: '28px 0 0', fontSize: 12, color: '#999' }}>You&rsquo;re receiving this because you have a GoBuyMe account. Unsubscribe from promotions</p>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
               <div style={{ display: 'flex', gap: 8 }}>
                 {button(busy ? 'Sending…' : 'Send now', send, true, busy)}
                 {button('Back to editing', () => setConfirming(false), false, busy)}
@@ -435,6 +548,10 @@ export default function BroadcastsPage() {
               </span>
             </div>
             <div style={{ fontSize: 13, color: T.textSec, marginTop: 4, whiteSpace: 'pre-wrap' }}>{b.body}</div>
+            {b.emailImageUrl && (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={b.emailImageUrl} alt="Email picture" style={{ display: 'block', width: 160, height: 'auto', borderRadius: 4, marginTop: 8, border: `1px solid ${T.border}` }} />
+            )}
             <div style={{ fontSize: 12, color: T.textMuted, marginTop: 8 }}>
               {fmt(b.createdAt)} · by {b.authorName} · {b.recipientCount.toLocaleString()} recipients
               {b.sendInApp ? `, ${b.pushCount.toLocaleString()} notified on a device` : ''}

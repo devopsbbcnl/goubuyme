@@ -244,7 +244,7 @@ function QuickStartContent({ role, data, T }: { role: Role; data: { title: strin
         <div style={{ marginTop: 24, padding: 16, background: '#E0F2FE', borderRadius: 4, border: '1px solid #BAE6FD' }}>
           <strong style={{ display: 'block', fontSize: 13, color: '#0369A1', marginBottom: 4 }}>💰 Earnings</strong>
           <p style={{ fontSize: 13, color: '#444', margin: 0 }}>
-            Riders earn 85% of each delivery fee. Payouts are sent the same day at 7 PM and transferred to your Nigerian bank account.
+            Riders earn 85% of each delivery fee. Payouts are sent the same day at 7 PM and transferred to your Nigerian bank account. If you ride for a logistics company, your earnings are paid into the company's bank account instead, and the company pays you on its own arrangements.
           </p>
         </div>
       )}

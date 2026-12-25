@@ -16,6 +16,7 @@ import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '@/services/api';
 import { KeyboardAvoidingWrapper } from '@/components/ui/KeyboardAvoidingWrapper';
+import { HelpNote } from '@/components/tour/HelpBits';
 
 interface Promo {
 	id: string;
@@ -69,9 +70,11 @@ export default function OffersPromosScreen() {
 			Alert.alert('Already Used', 'This promo code has already been redeemed.');
 			return;
 		}
+		// Codes are not saved to the account: the customer enters them at checkout.
+		Clipboard.setString(found.code);
 		Alert.alert(
-			'Promo Applied!',
-			`"${found.title}" will be applied on your next order.`,
+			'Code copied',
+			`"${found.title}" is valid. Paste ${found.code} in the Promo code box at checkout to use it.`,
 		);
 		setPromoInput('');
 	};
@@ -140,6 +143,10 @@ export default function OffersPromosScreen() {
 						</TouchableOpacity>
 					</View>
 				</View>
+
+				<HelpNote title="How codes work" style={{ marginBottom: 16 }}>
+					Enter a code in the Promo code box at checkout. Each card says what it gives you, such as money off or free delivery, and when it ends.
+				</HelpNote>
 
 				{/* Tabs */}
 				<View

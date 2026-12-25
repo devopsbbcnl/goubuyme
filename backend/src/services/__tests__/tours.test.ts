@@ -10,10 +10,14 @@ describe('tour catalogue', () => {
   });
 
   it('gives each app role its own tour', () => {
-    expect(toursForRole('CUSTOMER').map((t) => t.id)).toEqual(['customer.home']);
-    expect(toursForRole('VENDOR').map((t) => t.id)).toEqual(['vendor.dashboard']);
-    expect(toursForRole('RIDER').map((t) => t.id)).toEqual(['rider.dashboard']);
-    expect(toursForRole('SUPPORT_ADMIN').map((t) => t.id)).toEqual(['admin.console']);
+    expect(toursForRole('CUSTOMER').map((t) => t.id)).toEqual(['customer.home', 'customer.store', 'customer.checkout', 'customer.tracking']);
+    expect(toursForRole('VENDOR').map((t) => t.id)).toEqual([
+      'vendor.dashboard', 'vendor.menu', 'vendor.orders', 'vendor.earnings', 'vendor.promotions', 'vendor.hours',
+    ]);
+    expect(toursForRole('RIDER').map((t) => t.id)).toEqual(['rider.dashboard', 'rider.jobs', 'rider.delivery', 'rider.earnings']);
+    expect(toursForRole('SUPPORT_ADMIN').map((t) => t.id)).toEqual([
+      'admin.console', 'admin.vendors', 'admin.riders', 'admin.orders', 'admin.payouts', 'admin.settings',
+    ]);
     expect(toursForRole('LOGISTICS_COMPANY')).toEqual([]);
   });
 });
@@ -42,7 +46,8 @@ describe('tourStates', () => {
 
   it('ignores progress on other roles’ tours (a customer who is also a rider)', () => {
     const states = tourStates('RIDER', [{ tourId: 'customer.home', version: 1, status: 'COMPLETED', step: 0 }]);
-    expect(states).toHaveLength(1);
+    expect(states.map((t) => t.tourId)).toEqual(['rider.dashboard', 'rider.jobs', 'rider.delivery', 'rider.earnings']);
+    expect(states.every((t) => t.status === 'NEW')).toBe(true);
     expect(states[0]).toMatchObject({ tourId: 'rider.dashboard', status: 'NEW' });
   });
 });
@@ -102,5 +107,11 @@ describe('riderChecklist', () => {
     const d = riderChecklist({ hasAvatar: false, documentStatus: 'REJECTED', hasPayoutAccount: false, hasGoneOnline: false })
       .items.find((i) => i.key === 'documents')!;
     expect(d.done).toBe(false);
+  });
+
+  it('has no bank account step for a fleet rider, who is paid through the company', () => {
+    const c = riderChecklist({ hasAvatar: true, documentStatus: 'VERIFIED', hasPayoutAccount: false, inFleet: true, hasGoneOnline: true });
+    expect(c.items.map((i) => i.key)).toEqual(['photo', 'documents', 'online']);
+    expect(c).toMatchObject({ doneCount: 3, total: 3, complete: true });
   });
 });
