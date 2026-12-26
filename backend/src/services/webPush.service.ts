@@ -3,6 +3,7 @@ import prisma from '../config/db';
 import logger from '../utils/logger';
 import { recordError } from '../utils/recordError';
 import { wantsNotification } from './notificationPrefs';
+import { pushSubscriptionProblem } from './webPushRules';
 
 const vapidPublicKey = process.env.VAPID_PUBLIC_KEY;
 const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;
@@ -26,7 +27,18 @@ export const sendWebPush = async (userId: string, payload: WebPushPayload): Prom
     return;
   }
 
-  const subscriptions = await prisma.pushSubscription.findMany({ where: { userId } });
+  const all = await prisma.pushSubscription.findMany({ where: { userId } });
+  if (!all.length) return;
+  // Subscriptions saved before they were checked may point somewhere other than a push service, or carry
+  // broken keys. Never send to them; remove them like an expired subscription.
+  const invalidIds = all
+    .filter(s => pushSubscriptionProblem({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }))
+    .map(s => s.id);
+  if (invalidIds.length) {
+    await prisma.pushSubscription.deleteMany({ where: { id: { in: invalidIds } } });
+    logger.info(`Removed ${invalidIds.length} invalid web push subscription(s) for user ${userId}`);
+  }
+  const subscriptions = all.filter(s => !invalidIds.includes(s.id));
   if (!subscriptions.length) return;
 
   // The same switches that govern phone push apply to the web dashboard.
