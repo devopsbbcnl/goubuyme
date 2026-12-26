@@ -390,7 +390,7 @@ export default function VendorOrderDetailScreen() {
           <View style={[styles.modalBox, { backgroundColor: T.surface, borderColor: T.border }]}>
             <Text style={[styles.modalTitle, { color: T.text }]}>Reject Order</Text>
             <Text style={[styles.modalSub, { color: T.textSec }]}>
-              {order.orderNumber} · Why are you rejecting this order?
+              {order.orderNumber} · Why are you rejecting this order? The customer sees your reason, and a paid order is refunded to their GoBuyMe store credit.
             </Text>
             <TextInput
               style={[styles.modalInput, { color: T.text, borderColor: T.border, backgroundColor: T.bg }]}

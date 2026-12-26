@@ -10,6 +10,7 @@ const NAV = [
   { href: '/company', icon: '📊', label: 'Overview' },
   { href: '/company/fleet', icon: '🏍️', label: 'Fleet' },
   { href: '/company/deliveries', icon: '📦', label: 'Deliveries' },
+  { href: '/company/payouts', icon: '💸', label: 'Payouts' },
   { href: '/company/account', icon: '🏢', label: 'Company' },
 ];
 

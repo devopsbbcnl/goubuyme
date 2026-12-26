@@ -9,6 +9,7 @@ import { AuthRequest } from '../middleware/auth.middleware';
 import { reviewVendorFilter } from '../services/reviewAccess';
 import { haversineDistance, estimateDeliveryMinutes } from '../services/distance.service';
 import { calcRiderEarning } from '../services/payout.service';
+import { companyForNewEarning, riderMayAddPayoutAccount, FLEET_RIDER_ACCOUNT_REFUSAL } from '../services/fleetPayout.rules';
 import { OrderActorType, OrderEventType, OrderStatus } from '@prisma/client';
 import { recordOrderEvent, transitionOrder } from '../services/orderLifecycle.service';
 import { getIO } from '../config/socket';
@@ -23,6 +24,25 @@ import { parsePoolPosition, rankJobPool } from '../services/jobPool';
 
 const resolveRider = async (userId: string) =>
   prisma.rider.findUnique({ where: { userId }, select: { id: true, ...RIDER_APPROVAL_SELECT } });
+
+/**
+ * Where this rider's earnings are paid. A fleet rider is paid through their company's
+ * bank account (the company pays them on its own arrangements); anyone else is paid
+ * into their own account.
+ */
+const payoutViaFor = async (riderId: string) => {
+  const r = await prisma.rider.findUnique({
+    where: { id: riderId },
+    select: { company: { select: { id: true, companyName: true, payoutAccount: { select: { id: true } } } } },
+  });
+  if (!r?.company) return { type: 'SELF' as const };
+  return {
+    type: 'COMPANY' as const,
+    companyId: r.company.id,
+    companyName: r.company.companyName,
+    companyHasAccount: !!r.company.payoutAccount,
+  };
+};
 
 function formatTimeAgo(date: Date): string {
   const diffMs = Date.now() - date.getTime();
@@ -57,6 +77,8 @@ export const getMyRiderProfile = catchAsync(async (req: AuthRequest, res: Respon
 
   return apiResponse.success(res, 'Rider profile fetched.', {
     ...rider,
+    // A fleet rider is paid through the company's account, not one of their own.
+    payoutAccount: rider.companyId ? null : rider.payoutAccount,
     approvalStatus: effectiveRiderApproval(rider),
     totalDeliveries,
   });
@@ -109,6 +131,7 @@ export const getRiderDashboardStats = catchAsync(async (req: AuthRequest, res: R
     select: { id: true, rating: true, isOnline: true },
   });
   if (!rider) return apiResponse.error(res, 'Rider not found.', 404);
+  const payoutVia = await payoutViaFor(rider.id);
 
   const today = new Date();
   today.setHours(0, 0, 0, 0);
@@ -149,6 +172,7 @@ export const getRiderDashboardStats = catchAsync(async (req: AuthRequest, res: R
     isOnline: rider.isOnline,
     nearbyJobs,
     weeklyEarnings,
+    payoutVia,
   });
 });
 
@@ -423,7 +447,8 @@ export const updateDeliveryStatus = catchAsync(async (req: AuthRequest, res: Res
     const { grossAmount, platformCut, netAmount } = calcRiderEarning(order.originalDeliveryFee);
     await Promise.all([
       prisma.earning.create({
-        data: { riderId: rider.id, orderId, grossAmount, platformCut, netAmount },
+        // A fleet rider's earning is paid to their company, fixed now so leaving the fleet later doesn't move it.
+        data: { riderId: rider.id, orderId, grossAmount, platformCut, netAmount, companyId: companyForNewEarning(rider) },
       }),
       prisma.vendorPayout.create({
         data: {
@@ -545,6 +570,7 @@ export const getRiderEarnings = catchAsync(async (req: AuthRequest, res: Respons
   ]);
 
   return apiResponse.success(res, 'Earnings fetched.', {
+    payoutVia:     await payoutViaFor(rider.id),
     today:         today._sum.netAmount ?? 0,
     week:          week._sum.netAmount ?? 0,
     month:         month._sum.netAmount ?? 0,
@@ -581,9 +607,15 @@ export const updateLocation = catchAsync(async (req: AuthRequest, res: Response)
 export const getPayoutAccount = catchAsync(async (req: AuthRequest, res: Response) => {
   const rider = await prisma.rider.findUnique({
     where: { userId: req.user!.userId },
-    select: { id: true, payoutAccount: true },
+    select: { id: true, companyId: true, payoutAccount: true },
   });
   if (!rider) return apiResponse.error(res, 'Rider not found.', 404);
+
+  // A fleet rider is paid through the company's account. Any account they saved before
+  // joining is kept (it is used again if they leave) but is not theirs to see or use now.
+  if (!riderMayAddPayoutAccount(rider)) {
+    return apiResponse.success(res, 'Paid through your logistics company.', null);
+  }
 
   if (!rider.payoutAccount) {
     return apiResponse.success(res, 'No payout account registered.', null);
@@ -607,9 +639,10 @@ export const savePayoutAccount = catchAsync(async (req: AuthRequest, res: Respon
 
   const rider = await prisma.rider.findUnique({
     where: { userId: req.user!.userId },
-    select: { id: true, user: { select: { name: true } } },
+    select: { id: true, companyId: true, user: { select: { name: true } } },
   });
   if (!rider) return apiResponse.error(res, 'Rider not found.', 404);
+  if (!riderMayAddPayoutAccount(rider)) return apiResponse.error(res, FLEET_RIDER_ACCOUNT_REFUSAL, 403);
 
   const { createTransferRecipient } = await import('../services/paystack.service');
   const recipientCode = await createTransferRecipient(rider.user.name, accountNumber, bankCode);

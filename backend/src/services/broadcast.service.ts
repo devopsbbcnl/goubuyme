@@ -6,6 +6,8 @@ import { sendWebPush } from './webPush.service';
 import { emailLayout, sendEmailBatch, BatchEmail } from './email.service';
 import { unsubscribeToken } from './crm/unsubscribe.service';
 import { getPrimaryClientUrl } from '../utils/clientUrl';
+import { mediaKeyFromUrl } from './objectStorage.service';
+import { verifyUploads } from './uploadVerification.service';
 
 // A message from the platform to everyone, to every customer / vendor / rider / logistics
 // company, or to one account. Staff write it; delivery is an in-app Notification row for each
@@ -31,8 +33,10 @@ export interface BroadcastInput {
   sendEmail?: boolean;
   /** Required when sendEmail is true. */
   emailType?: BroadcastEmailType | null;
-  /** Longer email text; falls back to `body`. */
+  /** Longer email text; falls back to `body`. Supports **bold**, *italic* and [text](https://link). */
   emailBody?: string | null;
+  /** A picture shown at the top of the email (e.g. a greeting card). Must be uploaded to our own media storage. */
+  emailImageUrl?: string | null;
 }
 
 const AUDIENCE_ROLES: Record<BroadcastAudience, Role[]> = {
@@ -128,12 +132,44 @@ export const fillMergeFields = (text: string, r: MergeRecipient): string =>
     }
   });
 
-// Escape first, then make bare https:// links clickable (the text is plain, written by staff).
-const toHtml = (text: string) =>
-  escapeHtml(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#FF521B;">$1</a>');
+const LINK_STYLE = 'color:#FF521B;';
+
+/**
+ * Staff text to email HTML. Everything is escaped first, so no tag staff type can reach the email.
+ * Then a small set of formatting is turned on:
+ *   **bold**, *italic*, [link text](https://address), and bare https:// addresses become links.
+ * Only http(s) addresses are ever linked. Links are swapped for placeholders while bold/italic
+ * are applied, so a `*` inside an address never turns into formatting.
+ */
+export const formatEmailText = (text: string): string => {
+  const links: string[] = [];
+  const hold = (html: string) => `\u0000${links.push(html) - 1}\u0000`;
+  let out = escapeHtml(text.replace(/\u0000/g, ''))
+    .replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)<]+)\)/g, (_m, label: string, url: string) =>
+      hold(`<a href="${url}" style="${LINK_STYLE}">${label}</a>`))
+    .replace(/https?:\/\/[^\s<\u0000]+/g, (url: string) => {
+      // A sentence's closing punctuation is not part of the address.
+      const trail = /[.,;:!?)]+$/.exec(url)?.[0] ?? '';
+      const clean = trail ? url.slice(0, -trail.length) : url;
+      return hold(`<a href="${clean}" style="${LINK_STYLE}">${clean}</a>`) + trail;
+    });
+  out = out
+    .replace(/\*\*(?!\s)([^*\n]+?)(?<!\s)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)(?<!\s)\*(?!\w)/gm, '$1<em>$2</em>');
+  return out.replace(/\u0000(\d+)\u0000/g, (_m, i: string) => links[Number(i)]);
+};
+
+/** Why an email picture can't be used, or null when it can: only our own public media files, and no WebP (Outlook can't show it). */
+export const emailImageProblem = (url: string, env: NodeJS.ProcessEnv = process.env): string | null => {
+  const key = mediaKeyFromUrl(url, env);
+  if (!key) return 'Upload the email picture here; pictures from other sites cannot be used.';
+  if (/\.webp$/i.test(key)) return 'Some email apps cannot show WebP pictures. Upload a JPG or PNG.';
+  return null;
+};
 
 export const broadcastEmailHtml = (
   title: string, text: string, recipient: MergeRecipient, type: BroadcastEmailType, userId: string,
+  imageUrl?: string | null,
 ): string => {
   // A message that opens with its own merge field ("Dear {{business_name}},") supplies its own greeting.
   const greeting = hasMergeFields(text)
@@ -143,9 +179,15 @@ export const broadcastEmailHtml = (
     ? `<p style="margin:28px 0 0;font-size:12px;color:#999;">You're receiving this because you have a GoBuyMe account.
         <a href="${getPrimaryClientUrl() || 'https://gobuyme.shop'}/unsubscribe?t=${unsubscribeToken(userId)}" style="color:#999;">Unsubscribe from promotions</a></p>`
     : '';
+  const filledTitle = fillMergeFields(title, recipient);
+  // The picture links to the website; its alt text is the title, for email apps that block pictures.
+  const image = imageUrl
+    ? `<a href="${escapeHtml(getPrimaryClientUrl() || 'https://gobuyme.shop')}" style="display:block;margin:0 0 24px;">`
+      + `<img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(filledTitle)}" width="520" style="display:block;width:100%;max-width:520px;height:auto;border:0;border-radius:4px;" /></a>`
+    : '';
   return emailLayout(`
-    <h2 style="margin:0 0 12px;font-size:22px;color:#1A1410;">${escapeHtml(fillMergeFields(title, recipient))}</h2>
-    ${greeting}<p style="margin:0;font-size:15px;line-height:1.6;color:#444;white-space:pre-wrap;">${toHtml(fillMergeFields(text, recipient))}</p>${unsubscribe}`);
+    ${image}<h2 style="margin:0 0 12px;font-size:22px;color:#1A1410;">${escapeHtml(filledTitle)}</h2>
+    ${greeting}<p style="margin:0;font-size:15px;line-height:1.6;color:#444;white-space:pre-wrap;">${formatEmailText(fillMergeFields(text, recipient))}</p>${unsubscribe}`);
 };
 
 const EMAIL_BATCH = 100;
@@ -174,7 +216,7 @@ const deliverEmail = async (input: BroadcastInput, type: BroadcastEmailType): Pr
       const r: MergeRecipient = {
         name: u.name, role: u.role, businessName: u.vendor?.businessName, companyName: u.logisticsCompany?.companyName,
       };
-      return { to: u.email, subject: fillMergeFields(input.title, r), html: broadcastEmailHtml(input.title, text, r, type, u.id) };
+      return { to: u.email, subject: fillMergeFields(input.title, r), html: broadcastEmailHtml(input.title, text, r, type, u.id, input.emailImageUrl) };
     });
     failed += (await sendEmailBatch(messages)).failed;
     if (users.length < EMAIL_BATCH) break;
@@ -234,6 +276,14 @@ export const send = async (actorId: string, input: BroadcastInput) => {
     throw new BroadcastError('Merge fields like {{business_name}} work in emails only. Untick "In-app and push" or remove them from the title and message.');
   }
   if (!sendEmail && input.emailBody) throw new BroadcastError('An email message was given but email is not selected.');
+  if (!sendEmail && input.emailImageUrl) throw new BroadcastError('An email picture was given but email is not selected.');
+  if (input.emailImageUrl) {
+    const problem = emailImageProblem(input.emailImageUrl);
+    if (problem) throw new BroadcastError(problem);
+    // The upload link can't limit size or type, so look at the stored file before anyone is emailed.
+    const bad = await verifyUploads([input.emailImageUrl]);
+    if (bad) throw new BroadcastError(bad);
+  }
 
   // The short message is required for in-app/push. On an email-only send the email message can stand in,
   // and the record keeps its first 500 characters as the body so the history list still has text.
@@ -279,6 +329,7 @@ export const send = async (actorId: string, input: BroadcastInput) => {
       sendEmail,
       emailType: sendEmail ? input.emailType : null,
       emailBody: sendEmail ? input.emailBody?.trim() || null : null,
+      emailImageUrl: sendEmail ? input.emailImageUrl || null : null,
       emailCount,
     },
   });
@@ -289,7 +340,7 @@ export const send = async (actorId: string, input: BroadcastInput) => {
       action: 'BROADCAST_SENT',
       entity: 'Broadcast',
       entityId: broadcast.id,
-      meta: { title: input.title, audience: input.audience, targetUserId: input.targetUserId ?? null, recipients: reach.recipients, pushReachable: reach.pushReachable, sendInApp, sendEmail, emailType: sendEmail ? input.emailType : null, emailCount },
+      meta: { title: input.title, audience: input.audience, targetUserId: input.targetUserId ?? null, recipients: reach.recipients, pushReachable: reach.pushReachable, sendInApp, sendEmail, emailType: sendEmail ? input.emailType : null, emailImage: !!input.emailImageUrl, emailCount },
     },
   }).catch(() => {});
 

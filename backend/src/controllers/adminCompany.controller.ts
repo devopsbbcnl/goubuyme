@@ -31,11 +31,22 @@ export const getAdminCompanies = catchAsync(async (req: Request, res: Response) 
         id: true, userId: true, companyName: true, registrationNumber: true, address: true, city: true,
         state: true, approvalStatus: true, createdAt: true,
         user: { select: { name: true, email: true, phone: true } },
+        payoutAccount: { select: { bankName: true, accountNumber: true, accountName: true, paystackRecipientCode: true } },
         _count: { select: { riders: true } },
       },
     }),
     prisma.logisticsCompany.count({ where }),
   ]);
+
+  // Fleet earnings not yet paid into each company's account.
+  const owedRows = rows.length
+    ? await prisma.earning.groupBy({
+        by: ['companyId'],
+        where: { companyId: { in: rows.map((c) => c.id) }, payoutStatus: { in: ['PENDING', 'PROCESSING', 'FAILED'] } },
+        _sum: { netAmount: true },
+      })
+    : [];
+  const owedMap = new Map(owedRows.map((o) => [o.companyId!, Math.round((o._sum.netAmount ?? 0) * 100) / 100]));
 
   const data = rows.map((c) => ({
     id: c.id,
@@ -51,6 +62,16 @@ export const getAdminCompanies = catchAsync(async (req: Request, res: Response) 
     ownerEmail: c.user.email,
     ownerPhone: c.user.phone,
     riders: c._count.riders,
+    // The fleet's payout account, masked. Riders in the fleet are paid through it.
+    payoutAccount: c.payoutAccount
+      ? {
+          bankName: c.payoutAccount.bankName,
+          accountName: c.payoutAccount.accountName,
+          accountNumberMasked: `******${c.payoutAccount.accountNumber.slice(-4)}`,
+          hasTransferRecipient: !!c.payoutAccount.paystackRecipientCode,
+        }
+      : null,
+    owed: owedMap.get(c.id) ?? 0,
   }));
 
   return apiResponse.paginated(res, 'Companies fetched.', data, {

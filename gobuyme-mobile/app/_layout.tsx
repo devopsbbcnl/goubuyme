@@ -22,6 +22,7 @@ import { setOnUnauthorized } from '@/services/api';
 import { reportError } from '@/services/errorReporting';
 import { initAnalytics, trackScreen } from '@/services/analytics';
 import { UpdateGate } from '@/components/UpdateGate';
+import { AgeConsentSheet } from '@/components/AgeConsentSheet';
 import { TourProvider } from '@/components/tour/TourProvider';
 
 SplashScreen.preventAutoHideAsync();
@@ -76,6 +77,7 @@ function AppContent() {
     <>
       <StatusBar translucent backgroundColor="transparent" />
       <UpdateGate />
+      <AgeConsentSheet />
       <TourProvider>
       <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />

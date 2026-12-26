@@ -11,6 +11,8 @@ import api from '@/services/api';
 import { track } from '@/services/analytics';
 import { trackAdEvent, rememberPendingPurchase } from '@/services/marketingTags';
 import GoogleSignInButton from '@/components/auth/GoogleSignInButton';
+import { useAutoTour } from '@/components/tour/useTour';
+import { TourHelpButton } from '@/components/tour/HelpBits';
 
 interface Address { id: string; label: string; address: string; city: string; }
 
@@ -565,12 +567,18 @@ function CheckoutContent() {
   const creditToApply = deliveryFee !== null ? Math.min(creditBalance, grandTotal) : 0;
   const amountDue = grandTotal - creditToApply;
 
+  // Signed-in customers only: guests see a sign-in panel in place of the steps.
+  useAutoTour('customer.checkout', !authLoading && !!user && items.length > 0 && !addingAddress);
+
   if (authLoading) return null;
 
   return (
     <div className="page-body">
       <div className="inner">
-        <h1 className="t-page" style={{ marginBottom: 28 }}>Checkout</h1>
+        <div className="between" style={{ marginBottom: 28 }}>
+          <h1 className="t-page">Checkout</h1>
+          {user && <TourHelpButton tourId="customer.checkout" />}
+        </div>
         <div className="layout-grid">
 
           {/* Left column */}
@@ -581,7 +589,7 @@ function CheckoutContent() {
             ) : (
               /* Logged-in: show normal checkout sections */
               <>
-                <div className="card card-pad">
+                <div className="card card-pad" data-tour="checkout.phone">
                   <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 12 }}>📞 Contact Number</h3>
                   <p className="muted" style={{ fontSize: 13, marginBottom: 12 }}>
                     Required so your rider or vendor can reach you about this delivery.
@@ -596,7 +604,7 @@ function CheckoutContent() {
                   {phoneError && <div className="input-error" style={{ marginTop: 6 }}>{phoneError}</div>}
                 </div>
 
-                <div className="card card-pad">
+                <div className="card card-pad" data-tour="checkout.address">
                   <h3 style={{ fontSize: 16, fontWeight: 800, marginBottom: 16 }}>📍 Delivery Address</h3>
                   {addresses.length === 0 ? (
                     addressesLoaded && (
@@ -648,7 +656,7 @@ function CheckoutContent() {
 
           {/* Right column — always visible */}
           <div className="layout-sticky" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <div className="card card-pad">
+            <div className="card card-pad" data-tour="checkout.totals">
               <h3 style={{ fontSize: 17, fontWeight: 800, marginBottom: 16 }}>Order Summary</h3>
               {items.length === 0 ? (
                 <p className="muted" style={{ fontSize: 14 }}>Your cart is empty.</p>
@@ -735,6 +743,7 @@ function CheckoutContent() {
                 </>
               )}
               <button
+                data-tour="checkout.pay"
                 className="btn btn-primary btn-block btn-lg"
                 onClick={place}
                 disabled={placing || !user || items.length === 0 || Boolean(feeError)}

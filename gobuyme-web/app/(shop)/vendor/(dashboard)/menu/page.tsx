@@ -9,6 +9,33 @@ import { positionStyle } from '@/lib/imagePosition';
 import { uploadImage as uploadToStorage } from '@/services/upload';
 import api from '@/services/api';
 import { DEFAULT_CATEGORY_TAGS, DEFAULT_TERMINOLOGY, VendorTerminology } from '@/lib/vendorTerminology';
+import { DRINK_SUGGESTIONS, MENU_HELP, groupSuggestions, isFoodStore } from '@/lib/menuHelp';
+import { runTour, useAutoTour } from '@/components/tour/useTour';
+
+/** Ready-made names a vendor can click instead of typing (drinks, option groups). */
+function SuggestionChips({ options, selected, onPick }: { options: string[]; selected: string; onPick: (name: string) => void }) {
+  if (options.length === 0) return null;
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <p className="muted" style={{ fontSize: 11, marginBottom: 6 }}>Click a suggestion or type your own</p>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {options.map(name => {
+          const on = selected.trim().toLowerCase() === name.toLowerCase();
+          return (
+            <button
+              key={name}
+              type="button"
+              onClick={() => onPick(name)}
+              style={{ border: `1px solid ${on ? 'var(--brand)' : 'var(--line)'}`, background: on ? 'rgba(255,82,27,.1)' : 'var(--surface)', color: on ? 'var(--brand)' : 'inherit', borderRadius: 999, padding: '5px 12px', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+            >
+              {name}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 
 interface DrinkOption { id: string; name: string; price: number; isAvailable: boolean; }
@@ -22,7 +49,9 @@ interface Item {
   optionGroups: OptionGroup[];
 }
 
-function VendorMenuCard({ item, toggleAvail, openDrinkModal, openOptModal, openModal, del }: {
+function VendorMenuCard({ first, item, toggleAvail, openDrinkModal, openOptModal, openModal, del }: {
+  /** The first card carries the tour's highlight targets. */
+  first: boolean;
   item: Item;
   toggleAvail: (item: Item) => void;
   openDrinkModal: (item: Item) => void;
@@ -182,7 +211,7 @@ function VendorMenuCard({ item, toggleAvail, openDrinkModal, openOptModal, openM
 
         <div className="vmenu-footer">
           {/* availability toggle */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }} data-tour={first ? 'menu.availability' : undefined}>
             <label className="switch" style={{ transform: 'scale(.85)', flexShrink: 0 }}>
               <input type="checkbox" checked={item.isAvailable} onChange={() => toggleAvail(item)} />
               <span className="track" />
@@ -194,8 +223,12 @@ function VendorMenuCard({ item, toggleAvail, openDrinkModal, openOptModal, openM
 
           {/* action buttons */}
           <div className="vmenu-actions">
-            <button className="btn btn-ghost btn-sm" onClick={() => openDrinkModal(item)}>🥤 Drinks</button>
-            <button className="btn btn-ghost btn-sm" onClick={() => openOptModal(item)}>⚙️ Add-ons</button>
+            <button className="btn btn-ghost btn-sm" data-tour={first ? 'menu.drinks' : undefined} onClick={() => openDrinkModal(item)}>
+              🥤 {item.drinkOptions.length > 0 ? `Drinks · ${item.drinkOptions.length}` : 'Add drinks'}
+            </button>
+            <button className="btn btn-ghost btn-sm" data-tour={first ? 'menu.addons' : undefined} onClick={() => openOptModal(item)}>
+              ⚙️ {item.optionGroups.length > 0 ? `Add-ons · ${item.optionGroups.length}` : 'Add choices'}
+            </button>
             <button className="btn btn-ghost btn-sm" onClick={() => openModal(item)}>✏️ Edit</button>
             <button className="btn btn-danger btn-sm" onClick={() => del(item.id)}>Delete</button>
           </div>
@@ -225,6 +258,9 @@ export default function VendorMenuPage() {
   const [statFilter, setStatFilter] = useState<StatFilter>('all');
   const [terms, setTerms] = useState<VendorTerminology>(DEFAULT_TERMINOLOGY);
   const [tagOptions, setTagOptions] = useState<string[]>(DEFAULT_CATEGORY_TAGS);
+  const [vendorCategory, setVendorCategory] = useState<string | null>(null);
+  /** Item just created with no drinks or add-ons: offer to add them (food stores only). */
+  const [nudgeItem, setNudgeItem] = useState<Item | null>(null);
 
   // Add/edit modal
   const [modal, setModal] = useState(false);
@@ -262,6 +298,7 @@ export default function VendorMenuPage() {
         const p = r.data.data;
         if (p?.terminology) setTerms(p.terminology);
         if (p?.categoryTags) setTagOptions(p.categoryTags);
+        if (p?.category) setVendorCategory(p.category);
       })
       .catch(() => {});
   }, []);
@@ -317,8 +354,13 @@ export default function VendorMenuPage() {
         toast('Item updated', 'success');
       } else {
         const { data } = await api.post('/vendors/me/menu', payload);
-        setItems(prev => [...prev, normalize(data.data)]);
+        const created = normalize(data.data);
+        setItems(prev => [...prev, created]);
         toast('Item added', 'success');
+        // Most vendors never find drinks and add-ons, so ask once, right after the item exists.
+        if (isFoodStore(vendorCategory) && created.drinkOptions.length === 0 && created.optionGroups.length === 0) {
+          setNudgeItem(created);
+        }
       }
       setModal(false);
     } catch { toast('Save failed', 'error'); }
@@ -430,6 +472,10 @@ export default function VendorMenuPage() {
       setOptItem(prev => prev ? update(prev) : null);
       setNewGroupName('');
       setNewGroupRequired(false);
+      // A group with nothing in it shows nothing to customers: go straight to its first option.
+      setAddingToGroupId(newGroup.id);
+      setNewOptName('');
+      setNewOptPrice('');
       toast('Option group added', 'success');
     } catch (err: any) { toast(err?.response?.data?.message ?? 'Could not add option group', 'error'); }
     finally { setOptSaving(false); }
@@ -504,6 +550,20 @@ export default function VendorMenuPage() {
     } catch (err: any) { toast(err?.response?.data?.message ?? 'Could not remove option', 'error'); }
   };
 
+  const suggestions = groupSuggestions(vendorCategory);
+  const optionExample = (groupName: string) =>
+    suggestions.find(g => g.name.toLowerCase() === groupName.trim().toLowerCase())?.example ?? 'e.g. Semo';
+
+  /** From the edit dialog: close it and open the drinks or add-ons dialog for the same item. */
+  const openExtrasFromForm = (kind: 'drinks' | 'addons') => {
+    if (!editing) return;
+    const item = items.find(i => i.id === editing.id) ?? editing;
+    setModal(false);
+    if (kind === 'drinks') openDrinkModal(item); else openOptModal(item);
+  };
+
+  useAutoTour('vendor.menu', !loading && !modal && !drinkItem && !optItem && !nudgeItem);
+
   // ── Stats ──────────────────────────────────────────────────────────────────
 
   const totalItems = items.length;
@@ -523,8 +583,11 @@ export default function VendorMenuPage() {
   return (
     <div>
       <div className="between" style={{ marginBottom: 24 }}>
-        <h1 className="t-page">{terms.section}</h1>
-        <button className="btn btn-primary" onClick={() => openModal()}>+ Add {terms.item}</button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <h1 className="t-page">{terms.section}</h1>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => void runTour('vendor.menu')} aria-label="How this page works" title="How this page works">?</button>
+        </div>
+        <button className="btn btn-primary" data-tour="menu.add" onClick={() => openModal()}>+ Add {terms.item}</button>
       </div>
 
       {loading ? (
@@ -564,7 +627,7 @@ export default function VendorMenuPage() {
         <div className="empty">
           <div className="emoji">🍽️</div>
           <h3>No {terms.itemPlural.toLowerCase()}</h3>
-          <p>Add your first {terms.item.toLowerCase()} to get started.</p>
+          <p>Add your first {terms.item.toLowerCase()} to get started. A clear photo, a short description, and drinks or choices make it easier for customers to order.</p>
           <button className="btn btn-primary" style={{ marginTop: 20 }} onClick={() => openModal()}>+ Add {terms.item}</button>
         </div>
       ) : filteredItems.length === 0 ? (
@@ -576,9 +639,10 @@ export default function VendorMenuPage() {
         </div>
       ) : (
         <div className="vmenu-grid">
-          {filteredItems.map(item => (
+          {filteredItems.map((item, i) => (
             <VendorMenuCard
               key={item.id}
+              first={i === 0}
               item={item}
               toggleAvail={toggleAvail}
               openDrinkModal={openDrinkModal}
@@ -658,7 +722,7 @@ export default function VendorMenuPage() {
 
               <div className="form-group"><label className="label">Name *</label><input className="input" value={form.name} onChange={e => setForm(f => ({ ...f, name: e.target.value }))} /></div>
               <div className="form-group"><label className="label">Price (₦) *</label><input className="input" type="number" value={form.price} onChange={e => setForm(f => ({ ...f, price: e.target.value }))} /></div>
-              <div className="form-group"><label className="label">Stock Quantity *</label><input className="input" type="number" min={0} value={form.stockQuantity} onChange={e => setForm(f => ({ ...f, stockQuantity: e.target.value.replace(/[^0-9]/g, '') }))} placeholder="e.g. 20" /></div>
+              <div className="form-group"><label className="label">Stock Quantity *</label><input className="input" type="number" min={0} value={form.stockQuantity} onChange={e => setForm(f => ({ ...f, stockQuantity: e.target.value.replace(/[^0-9]/g, '') }))} placeholder="e.g. 20" /><p className="muted" style={{ fontSize: 11, marginTop: 5 }}>{MENU_HELP.stock}</p></div>
               <div className="form-group">
                 <label className="label">{terms.tagLabel}</label>
                 <select className="input" value={form.categoryTag} onChange={e => setForm(f => ({ ...f, categoryTag: e.target.value }))}>
@@ -670,10 +734,33 @@ export default function VendorMenuPage() {
               </div>
               <div className="form-group">
                 <label className="label">Description</label>
-                <textarea className="textarea" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder="Describe this item — include keywords customers might search for (e.g. ingredients, style, brand, flavour)" />
+                <textarea className="textarea" value={form.description} onChange={e => setForm(f => ({ ...f, description: e.target.value }))} placeholder={MENU_HELP.description} />
                 <p style={{ fontSize: 11, color: 'var(--muted)', marginTop: 5, lineHeight: 1.5 }}>
                   Tip: include searchable keywords — e.g. &quot;grilled chicken with jollof rice&quot;, &quot;Indomie noodles&quot;, &quot;Paracetamol 500mg&quot;. This helps customers discover your item.
                 </p>
+              </div>
+
+              {/* Drinks and add-ons live in their own dialogs, reachable from here */}
+              <div className="form-group" style={{ marginBottom: 0 }}>
+                <label className="label">Drinks and choices</label>
+                {editing ? (() => {
+                  const cur = items.find(i => i.id === editing.id) ?? editing;
+                  return (
+                    <>
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button type="button" className="btn btn-ghost btn-sm" style={{ flex: 1 }} onClick={() => openExtrasFromForm('drinks')}>
+                          🥤 {cur.drinkOptions.length > 0 ? `Drinks · ${cur.drinkOptions.length}` : 'Add drinks'}
+                        </button>
+                        <button type="button" className="btn btn-ghost btn-sm" style={{ flex: 1 }} onClick={() => openExtrasFromForm('addons')}>
+                          ⚙️ {cur.optionGroups.length > 0 ? `Add-ons · ${cur.optionGroups.length}` : 'Add choices'}
+                        </button>
+                      </div>
+                      <p className="muted" style={{ fontSize: 11, marginTop: 5 }}>Opening these closes this dialog, so save any other changes first.</p>
+                    </>
+                  );
+                })() : (
+                  <p className="muted" style={{ fontSize: 12, lineHeight: 1.5 }}>{MENU_HELP.newItemExtras}</p>
+                )}
               </div>
             </div>
             <div className="modal-foot">
@@ -696,6 +783,7 @@ export default function VendorMenuPage() {
               <button onClick={() => setDrinkItem(null)}>✕</button>
             </div>
             <div className="modal-body" style={{ maxHeight: '60vh', overflowY: 'auto' }}>
+              <p className="muted" style={{ fontSize: 13, lineHeight: 1.55, marginBottom: 12 }}>{MENU_HELP.drinksIntro}</p>
               {drinkItem.drinkOptions.length === 0 ? (
                 <p className="muted" style={{ textAlign: 'center', padding: '16px 0' }}>No drink options yet. Add one below.</p>
               ) : drinkItem.drinkOptions.map(opt => (
@@ -714,6 +802,11 @@ export default function VendorMenuPage() {
 
               <div style={{ marginTop: 16, padding: 12, border: '1px solid var(--border)', borderRadius: 4 }}>
                 <p className="label" style={{ marginBottom: 8 }}>Add a Drink Option</p>
+                <SuggestionChips
+                  options={DRINK_SUGGESTIONS.filter(d => !drinkItem.drinkOptions.some(o => o.name.toLowerCase() === d.toLowerCase()))}
+                  selected={drinkName}
+                  onPick={setDrinkName}
+                />
                 <div className="form-group" style={{ marginBottom: 8 }}>
                   <input className="input" placeholder="e.g. Can of Coke" value={drinkName} onChange={e => setDrinkName(e.target.value)} />
                 </div>
@@ -744,6 +837,7 @@ export default function VendorMenuPage() {
               <button onClick={() => setOptItem(null)}>✕</button>
             </div>
             <div className="modal-body" style={{ maxHeight: '65vh', overflowY: 'auto' }}>
+              <p className="muted" style={{ fontSize: 13, lineHeight: 1.55, marginBottom: 12 }}>{MENU_HELP.addonsIntro}</p>
               {optItem.optionGroups.length === 0 && (
                 <p className="muted" style={{ textAlign: 'center', padding: '12px 0' }}>No option groups yet. Add one below.</p>
               )}
@@ -754,7 +848,9 @@ export default function VendorMenuPage() {
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', background: 'var(--surface)' }}>
                     <div style={{ flex: 1 }}>
                       <span style={{ fontWeight: 700, fontSize: 14 }}>{group.name}</span>
-                      {group.required && <span className="badge badge-warning" style={{ fontSize: 10, marginLeft: 8 }}>Required</span>}
+                      <span className={`badge ${group.required ? 'badge-warning' : 'badge-neutral'}`} style={{ fontSize: 10, marginLeft: 8 }}>{group.required ? 'Required' : 'Optional'}</span>
+                      <div className="muted" style={{ fontSize: 11, marginTop: 3 }}>{group.required ? MENU_HELP.required : MENU_HELP.optional}</div>
+                      {group.items.length === 0 && <div style={{ fontSize: 11, marginTop: 3, color: '#E23B3B' }}>Add at least one option, or customers will not see this group.</div>}
                     </div>
                     <button className="btn btn-danger btn-sm" onClick={() => deleteOptionGroup(group)}>✕</button>
                   </div>
@@ -778,10 +874,11 @@ export default function VendorMenuPage() {
                   {addingToGroupId === group.id ? (
                     <div style={{ padding: 12, borderTop: '1px solid var(--border)' }}>
                       <div className="form-group" style={{ marginBottom: 8 }}>
-                        <input className="input" placeholder="Option name (e.g. Semo)" value={newOptName} onChange={e => setNewOptName(e.target.value)} />
+                        <input className="input" placeholder={`Option name (${optionExample(group.name)})`} value={newOptName} onChange={e => setNewOptName(e.target.value)} />
                       </div>
                       <div className="form-group" style={{ marginBottom: 8 }}>
                         <input className="input" type="number" placeholder="Extra price ₦ (0 if none)" value={newOptPrice} onChange={e => setNewOptPrice(e.target.value)} />
+                        <p className="muted" style={{ fontSize: 11, marginTop: 5 }}>{MENU_HELP.extraPrice}</p>
                       </div>
                       <div style={{ display: 'flex', gap: 8 }}>
                         <button className="btn btn-ghost btn-sm" onClick={() => { setAddingToGroupId(null); setNewOptName(''); setNewOptPrice(''); }}>Cancel</button>
@@ -804,13 +901,22 @@ export default function VendorMenuPage() {
               {/* Add group form */}
               <div style={{ padding: 12, border: '1px solid var(--border)', borderRadius: 4, marginTop: 8 }}>
                 <p className="label" style={{ marginBottom: 8 }}>Add Option Group</p>
+                <SuggestionChips
+                  options={suggestions.filter(g => !optItem.optionGroups.some(x => x.name.toLowerCase() === g.name.toLowerCase())).map(g => g.name)}
+                  selected={newGroupName}
+                  onPick={name => {
+                    setNewGroupName(name);
+                    const sg = suggestions.find(g => g.name === name);
+                    if (sg) setNewGroupRequired(sg.required);
+                  }}
+                />
                 <div className="form-group" style={{ marginBottom: 8 }}>
                   <input className="input" placeholder="e.g. Choice of Swallow" value={newGroupName} onChange={e => setNewGroupName(e.target.value)} />
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '10px 12px', border: '1px solid var(--border)', borderRadius: 4 }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600, fontSize: 14 }}>Required</div>
-                    <div className="muted" style={{ fontSize: 11 }}>Customer must choose one</div>
+                    <div className="muted" style={{ fontSize: 11 }}>{newGroupRequired ? MENU_HELP.required : `${MENU_HELP.optional}. Switch on if they must pick one.`}</div>
                   </div>
                   <label className="switch" style={{ transform: 'scale(.85)', flexShrink: 0 }}>
                     <input type="checkbox" checked={newGroupRequired} onChange={e => setNewGroupRequired(e.target.checked)} />
@@ -824,6 +930,23 @@ export default function VendorMenuPage() {
               <button className="btn btn-primary" onClick={addOptionGroup} disabled={optSaving}>
                 {optSaving ? <><span className="spin" />Adding…</> : 'Add Group'}
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── After adding an item: offer drinks and choices ── */}
+      {nudgeItem && (
+        <div className="modal-overlay" onClick={() => setNudgeItem(null)}>
+          <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
+            <div className="modal-head"><h3>{MENU_HELP.nudgeTitle}</h3><button onClick={() => setNudgeItem(null)}>✕</button></div>
+            <div className="modal-body">
+              <p style={{ fontSize: 14, lineHeight: 1.6 }}>{MENU_HELP.nudgeBody(nudgeItem.name)}</p>
+            </div>
+            <div className="modal-foot">
+              <button className="btn btn-ghost" onClick={() => setNudgeItem(null)}>Not now</button>
+              <button className="btn btn-ghost" onClick={() => { const it = nudgeItem; setNudgeItem(null); openDrinkModal(it); }}>🥤 Add drinks</button>
+              <button className="btn btn-primary" onClick={() => { const it = nudgeItem; setNudgeItem(null); openOptModal(it); }}>⚙️ Add choices</button>
             </div>
           </div>
         </div>

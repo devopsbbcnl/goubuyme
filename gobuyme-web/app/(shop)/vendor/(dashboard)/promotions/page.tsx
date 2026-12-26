@@ -6,6 +6,8 @@ import { useConfirm } from '@/components/ui/Confirm';
 import ImageRepositionModal from '@/components/ui/ImageRepositionModal';
 import { positionStyle } from '@/lib/imagePosition';
 import api from '@/services/api';
+import { useAutoTour } from '@/components/tour/useTour';
+import { HelpNote, TourHelpButton } from '@/components/tour/HelpBits';
 import { uploadToCloudinary } from '@/services/cloudinary';
 
 interface Promo { id: string; title: string; description?: string; imageUrl?: string; imagePosition?: string | null; code?: string | null; isActive: boolean; expiresAt?: string; approvalStatus?: 'PENDING' | 'APPROVED' | 'REJECTED'; rejectionReason?: string | null; }
@@ -113,10 +115,22 @@ export default function VendorPromotionsPage() {
     } catch { toast('Delete failed', 'error'); }
   };
 
+  useAutoTour('vendor.promotions', !loading && tier !== null && !modal);
+
+  const howItWorks = (
+    <HelpNote title="How a promo card works" style={{ marginBottom: 20 }}>
+      Your card appears in the carousel at the top of the customer home screen and opens your store when tapped. GoBuyMe reviews each card first. Once approved, switch it on. One card is live at a time, and editing a card sends it back for review.
+    </HelpNote>
+  );
+
   if (tier === 'TIER_1') return (
     <div>
-      <h1 className="t-page" style={{ marginBottom: 28 }}>Promotions</h1>
-      <div className="card card-pad" style={{ textAlign: 'center', padding: 48 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 28 }}>
+        <h1 className="t-page">Promotions</h1>
+        <TourHelpButton tourId="vendor.promotions" />
+      </div>
+      {howItWorks}
+      <div className="card card-pad" style={{ textAlign: 'center', padding: 48 }} data-tour="promos.plan">
         <div style={{ fontSize: 56, marginBottom: 20 }}>🔒</div>
         <h3 style={{ fontSize: 20, fontWeight: 800, marginBottom: 8 }}>Promotions are a Tier 2 Feature</h3>
         <p className="muted" style={{ fontSize: 14, marginBottom: 24 }}>Upgrade to Tier 2 to unlock promotional cards and reach more customers.</p>
@@ -128,9 +142,13 @@ export default function VendorPromotionsPage() {
   return (
     <div>
       <div className="between" style={{ marginBottom: 24 }}>
-        <h1 className="t-page">Promotions</h1>
-        <button className="btn btn-primary" onClick={openNew}>+ New Promotion</button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <h1 className="t-page">Promotions</h1>
+          <TourHelpButton tourId="vendor.promotions" />
+        </div>
+        <button className="btn btn-primary" data-tour="promos.add" onClick={openNew}>+ New Promotion</button>
       </div>
+      {howItWorks}
 
       {loading ? (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>

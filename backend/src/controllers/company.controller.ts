@@ -12,6 +12,7 @@ import {
   fleetInviteExpiry,
   removeRiderFromFleet,
 } from '../services/fleet.service';
+import { fleetRiderTotals, roundMoney } from '../services/fleetPayout.rules';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const ACTIVE_STATUSES: OrderStatus[] = [OrderStatus.READY, OrderStatus.PICKED_UP];
@@ -268,5 +269,121 @@ export const getFleetDeliveries = catchAsync(async (req: AuthRequest, res: Respo
     page,
     limit,
     total,
+  });
+});
+
+// ── Payouts: the company owns its fleet's bank account ───────────────────────
+// Riders in a fleet cannot add their own account. What they earn while in the
+// fleet is paid into this one at the 7 PM payout, and the company pays its riders
+// on its own arrangements.
+
+const maskAccount = (a: { id: string; bankName: string; accountNumber: string; accountName: string; paystackRecipientCode: string | null }) => ({
+  id: a.id,
+  bankName: a.bankName,
+  accountNumber: `****${a.accountNumber.slice(-4)}`,
+  accountName: a.accountName,
+  isRegistered: !!a.paystackRecipientCode,
+});
+
+// GET /company/me/payout-account
+export const getCompanyPayoutAccount = catchAsync(async (req: AuthRequest, res: Response) => {
+  const company = await prisma.logisticsCompany.findUnique({
+    where: { userId: req.user!.userId },
+    select: { id: true, payoutAccount: true },
+  });
+  if (!company) return apiResponse.error(res, 'Company profile not found.', 404);
+  if (!company.payoutAccount) return apiResponse.success(res, 'No payout account registered.', null);
+  return apiResponse.success(res, 'Payout account fetched.', maskAccount(company.payoutAccount));
+});
+
+// POST /company/me/payout-account
+export const saveCompanyPayoutAccount = catchAsync(async (req: AuthRequest, res: Response) => {
+  const { bankName, bankCode, accountNumber, accountName } = req.body as Record<string, string | undefined>;
+  if (!bankName || !bankCode || !accountNumber || !accountName) {
+    return apiResponse.error(res, 'bankName, bankCode, accountNumber and accountName are required.', 400);
+  }
+  if (!/^\d{10}$/.test(accountNumber)) return apiResponse.error(res, 'Account number must be 10 digits.', 400);
+
+  const company = await resolveCompany(req.user!.userId);
+  if (!company) return apiResponse.error(res, 'Company profile not found.', 404);
+
+  const { createTransferRecipient } = await import('../services/paystack.service');
+  const recipientCode = await createTransferRecipient(company.companyName, accountNumber, bankCode);
+
+  const fields = { bankName, accountNumber, accountName, paystackRecipientCode: recipientCode };
+  const account = await prisma.payoutAccount.upsert({
+    where: { companyId: company.id },
+    create: { companyId: company.id, ...fields },
+    update: fields,
+  });
+
+  await prisma.auditLog.create({
+    data: {
+      userId: req.user!.userId,
+      action: 'COMPANY_PAYOUT_ACCOUNT_SAVED',
+      entity: 'LogisticsCompany',
+      entityId: company.id,
+      meta: { bankName, accountNumberLast4: accountNumber.slice(-4) },
+    },
+  }).catch((err) => recordError('company', 'Audit log for payout account failed', err));
+
+  return apiResponse.success(res, 'Payout account saved.', maskAccount(account));
+});
+
+// GET /company/me/payouts?days=30 — what the fleet earned the company, per rider, and the payouts sent
+export const getCompanyPayouts = catchAsync(async (req: AuthRequest, res: Response) => {
+  const company = await resolveCompany(req.user!.userId);
+  if (!company) return apiResponse.error(res, 'Company profile not found.', 404);
+
+  const days = Math.min(365, Math.max(1, parseInt(String(req.query.days ?? '30'), 10) || 30));
+  const since = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+
+  const [owed, paid, rows, batches, account] = await Promise.all([
+    prisma.earning.aggregate({
+      where: { companyId: company.id, payoutStatus: { in: ['PENDING', 'PROCESSING', 'FAILED'] } },
+      _sum: { netAmount: true },
+      _count: true,
+    }),
+    prisma.earning.aggregate({
+      where: { companyId: company.id, payoutStatus: 'COMPLETED', createdAt: { gte: since } },
+      _sum: { netAmount: true },
+    }),
+    prisma.earning.findMany({
+      where: { companyId: company.id, createdAt: { gte: since } },
+      select: { riderId: true, netAmount: true, payoutStatus: true, rider: { select: { user: { select: { name: true } } } } },
+    }),
+    prisma.payoutBatch.findMany({
+      where: { companyId: company.id },
+      orderBy: { createdAt: 'desc' },
+      take: 20,
+      select: {
+        id: true, status: true, totalRiderPayout: true, createdAt: true, processedAt: true, failureReason: true,
+        _count: { select: { riderEarnings: true } },
+      },
+    }),
+    prisma.payoutAccount.findUnique({ where: { companyId: company.id }, select: { id: true } }),
+  ]);
+
+  return apiResponse.success(res, 'Payouts fetched.', {
+    days,
+    hasPayoutAccount: !!account,
+    owed: roundMoney(owed._sum.netAmount ?? 0),
+    owedDeliveries: owed._count,
+    paidInPeriod: roundMoney(paid._sum.netAmount ?? 0),
+    riders: fleetRiderTotals(rows.map((r) => ({
+      riderId: r.riderId,
+      riderName: r.rider.user.name,
+      netAmount: r.netAmount,
+      payoutStatus: r.payoutStatus,
+    }))),
+    payouts: batches.map((b) => ({
+      id: b.id,
+      status: b.status,
+      amount: b.totalRiderPayout,
+      deliveries: b._count.riderEarnings,
+      createdAt: b.createdAt,
+      paidAt: b.processedAt,
+      failureReason: b.failureReason,
+    })),
   });
 });

@@ -11,6 +11,8 @@ import { useAddress } from '@/context/AddressContext';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons, MaterialIcons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { ScreenHelpButton } from '@/components/tour/HelpBits';
 import api from '@/services/api';
 import { track } from '@/services/analytics';
 import { KeyboardAvoidingWrapper } from '@/components/ui/KeyboardAvoidingWrapper';
@@ -298,6 +300,8 @@ export default function CheckoutScreen() {
     }
   };
 
+  useAutoTour('customer.checkout', !addressPickerVisible && !loading);
+
   return (
     <View style={{ flex: 1, backgroundColor: T.bg }}>
       {/* Header */}
@@ -306,7 +310,7 @@ export default function CheckoutScreen() {
           <Ionicons name="chevron-back" size={24} color={T.text} />
         </TouchableOpacity>
         <Text style={[styles.headerTitle, { color: T.text }]}>Checkout</Text>
-        <View style={{ width: 24 }} />
+        <ScreenHelpButton tourId="customer.checkout" />
       </View>
 
       <KeyboardAvoidingWrapper>
@@ -314,7 +318,8 @@ export default function CheckoutScreen() {
 
         {/* ── Contact Number ── */}
         <Text style={[styles.sectionTitle, { color: T.textSec }]}>Contact Number</Text>
-        <View style={[styles.orderCard, { backgroundColor: T.surface, borderColor: phoneError ? '#E5484D' : T.border, padding: 14, marginBottom: 24 }]}>
+        <TourTarget id="checkout.phone" style={{ marginBottom: 24 }}>
+        <View style={[styles.orderCard, { backgroundColor: T.surface, borderColor: phoneError ? '#E5484D' : T.border, padding: 14 }]}>
           <Text style={[styles.addressSub, { color: T.textSec, marginBottom: 8 }]}>
             Required so your rider or vendor can reach you about this delivery.
           </Text>
@@ -328,9 +333,11 @@ export default function CheckoutScreen() {
           />
           {phoneError && <Text style={{ color: '#E5484D', fontSize: 12, marginTop: 6 }}>{phoneError}</Text>}
         </View>
+        </TourTarget>
 
         {/* ── Delivery Address ── */}
         <Text style={[styles.sectionTitle, { color: T.textSec }]}>Delivery Address</Text>
+        <TourTarget id="checkout.address">
         {selected ? (
           <TouchableOpacity
             onPress={() => setAddressPickerVisible(true)}
@@ -359,6 +366,7 @@ export default function CheckoutScreen() {
             <Ionicons name="chevron-forward" size={16} color={T.primary} />
           </TouchableOpacity>
         )}
+        </TourTarget>
 
         {/* ── Order Summary ── */}
         <Text style={[styles.sectionTitle, { color: T.textSec, marginTop: 24 }]}>Order Summary</Text>
@@ -385,6 +393,7 @@ export default function CheckoutScreen() {
           ))}
 
           {/* Totals */}
+          <TourTarget id="checkout.totals">
           <View style={[styles.totalsBlock, { borderTopColor: T.border }]}>
             <TotalRow label="Subtotal" value={`₦${subtotal.toLocaleString()}`} T={T} />
             {distance !== null && (
@@ -473,6 +482,7 @@ export default function CheckoutScreen() {
               )}
             </View>
           </View>
+          </TourTarget>
         </View>
 
         {/* Paystack badge */}
@@ -484,6 +494,7 @@ export default function CheckoutScreen() {
 
       {/* Pay CTA */}
       <View style={[styles.footer, { backgroundColor: T.surface, borderTopColor: T.border }]}>
+        <TourTarget id="checkout.pay">
         <TouchableOpacity
           onPress={handlePay}
           disabled={loading || feeLoading || deliveryFee === null}
@@ -503,6 +514,7 @@ export default function CheckoutScreen() {
             </>
           )}
         </TouchableOpacity>
+        </TourTarget>
       </View>
       </KeyboardAvoidingWrapper>
 

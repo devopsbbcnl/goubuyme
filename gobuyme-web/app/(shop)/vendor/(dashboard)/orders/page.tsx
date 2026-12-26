@@ -6,6 +6,8 @@ import { createAuthedSocket } from '@/services/socket';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Confirm';
 import api from '@/services/api';
+import { useAutoTour } from '@/components/tour/useTour';
+import { TourHelpButton } from '@/components/tour/HelpBits';
 
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -208,6 +210,8 @@ export default function VendorOrdersPage() {
     }
   };
 
+  useAutoTour('vendor.orders', !loading && !selected);
+
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
@@ -224,12 +228,15 @@ export default function VendorOrdersPage() {
         </div>
       )}
       <div className="between" style={{ marginBottom: 24 }}>
-        <h1 className="t-page">Orders</h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <h1 className="t-page">Orders</h1>
+          <TourHelpButton tourId="vendor.orders" />
+        </div>
         <button className="btn btn-ghost btn-sm" onClick={load}>↻ Refresh</button>
       </div>
 
       {/* status filter chips */}
-      <div className="chip-row" style={{ marginBottom: 24 }}>
+      <div className="chip-row" style={{ marginBottom: 24 }} data-tour="orders.filters">
         {STATUSES.map(s => (
           <button key={s} className={`chip${filter === s ? ' active' : ''}`} onClick={() => setFilter(s)}>
             {s || 'All'}
@@ -250,9 +257,10 @@ export default function VendorOrdersPage() {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          {orders.map(o => (
+          {orders.map((o, i) => (
             <div
               key={o.id}
+              data-tour={i === 0 ? 'orders.firstCard' : undefined}
               className="card card-pad"
               style={{ cursor: 'pointer' }}
               onClick={() => openDetail(o)}
@@ -465,6 +473,9 @@ export default function VendorOrdersPage() {
                     onChange={e => setCancelReason(e.target.value)}
                     autoFocus
                   />
+                  <p className="muted" style={{ fontSize: 12, marginTop: 6 }}>
+                    The customer sees your reason, and a paid order is refunded to their GoBuyMe store credit.
+                  </p>
                 </div>
               )}
             </div>

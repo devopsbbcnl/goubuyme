@@ -58,7 +58,7 @@ export default function DashboardPage() {
   const isMobile = useIsMobile();
   const [data, setData] = useState<DashboardData | null>(null);
   const [loading, setLoading] = useState(true);
-  useAdminAutoTour(!loading);
+  useAdminAutoTour('admin.console', !loading);
 
   const fetchDashboard = async () => {
     setLoading(true);

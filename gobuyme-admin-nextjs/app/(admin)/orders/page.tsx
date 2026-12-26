@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal';
 import { Pagination } from '@/components/ui/Pagination';
 import { api } from '@/lib/api';
+import { AdminTourHelpButton, useAdminAutoTour } from '@/components/tour/AdminTour';
 import { OrderActionsPanel, OrderTimeline, OrderEvent } from '@/components/orders/OrderActions';
 
 type OrderStatus = 'IN_TRANSIT' | 'PREPARING' | 'DELIVERED' | 'CANCELLED' | 'CONFIRMED' | 'PENDING' | 'READY' | 'PICKED_UP';
@@ -253,6 +254,7 @@ export default function OrdersPage() {
   };
 
   const inTransitCount = orders.filter(o => o.status === 'IN_TRANSIT').length;
+  useAdminAutoTour('admin.orders', !loading && !detailOpen);
   const preparingCount = orders.filter(o => o.status === 'PREPARING').length;
 
   return (
@@ -260,7 +262,10 @@ export default function OrdersPage() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontSize: 20, fontWeight: 800, color: T.text }}>Orders</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ fontSize: 20, fontWeight: 800, color: T.text }}>Orders</div>
+              <AdminTourHelpButton tourId="admin.orders" />
+            </div>
             <div style={{ fontSize: 13, color: T.textSec }}>
               {loading ? 'Loading...' : `${total} total · ${inTransitCount} in transit · ${preparingCount} preparing`}
             </div>
@@ -275,7 +280,7 @@ export default function OrdersPage() {
         )}
 
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 10 }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div data-tour="orders.tabs" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {STATUS_TABS.map(s => (
               <button key={s} onClick={() => { setFilter(s); setPage(1); }} style={{
                 padding: '7px 14px', borderRadius: 4,

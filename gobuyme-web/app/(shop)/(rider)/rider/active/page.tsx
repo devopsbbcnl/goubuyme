@@ -6,6 +6,8 @@ import dynamic from 'next/dynamic';
 import { useAuth } from '@/context/AuthContext';
 import { useRiderLiveLocation } from '@/hooks/useRiderLiveLocation';
 import api from '@/services/api';
+import { useAutoTour } from '@/components/tour/useTour';
+import { TourHelpButton } from '@/components/tour/HelpBits';
 
 // MapLibre touches window/DOM at import time — must stay out of the server bundle.
 const DeliveryMap = dynamic(() => import('@/components/rider/DeliveryMap'), { ssr: false });
@@ -91,6 +93,9 @@ export default function RiderActivePage() {
     updateStatus('DELIVERED', pin);
   };
 
+  // Offered only at the start of a delivery, never mid-ride.
+  useAutoTour('rider.delivery', !loading && order?.status === 'READY' && !pinModalOpen);
+
   const step = STATUS_STEPS.indexOf(order?.status as OrderStatus);
   const action = order ? NEXT[order.status] : null;
 
@@ -110,10 +115,14 @@ export default function RiderActivePage() {
 
   return (
     <div>
-      <h1 className="t-page" style={{ marginBottom: 24 }}>Active Delivery</h1>
+      <div className="between" style={{ marginBottom: 24 }}>
+        <h1 className="t-page">Active Delivery</h1>
+        <TourHelpButton tourId="rider.delivery" />
+      </div>
       <div className="layout-grid" style={{ gap: 24 }}>
 
         {/* Live map */}
+        <div data-tour="delivery.map">
         {order.vendorLat != null && order.vendorLng != null && order.customerLat != null && order.customerLng != null ? (
           <DeliveryMap
             vendor={{ lat: order.vendorLat, lng: order.vendorLng, name: order.vendorName }}
@@ -125,10 +134,11 @@ export default function RiderActivePage() {
             🗺️
           </div>
         )}
+        </div>
 
         <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
           {/* Progress */}
-          <div className="card card-pad">
+          <div className="card card-pad" data-tour="delivery.status">
             <div className="steps">
               {STATUS_STEPS.map((s, i) => {
                 const state = i < step ? 'done' : i === step ? 'active' : 'todo';
@@ -139,10 +149,13 @@ export default function RiderActivePage() {
           </div>
 
           {/* Order info */}
-          <div className="card card-pad">
+          <div className="card card-pad" data-tour="delivery.customer">
             <div className="between" style={{ marginBottom: 14 }}>
               <div><div style={{ fontSize: 16, fontWeight: 800 }}>{order.vendorName}</div><div className="muted" style={{ fontSize: 12 }}>Order #{order.orderNumber}</div></div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--rider)' }}>+₦{order.fee?.toLocaleString()}</div>
+              <div style={{ textAlign: 'right' }} data-tour="delivery.earnings">
+                <div style={{ fontSize: 16, fontWeight: 800, color: 'var(--rider)' }}>+₦{Math.round((order.fee ?? 0) * 0.85).toLocaleString()}</div>
+                <div className="muted" style={{ fontSize: 11 }}>you earn</div>
+              </div>
             </div>
             <div className="route" style={{ marginBottom: 14 }}>
               <div className="pt pick"><div className="gnode"><div className="o" /><div className="ln" /></div><div className="ad"><div className="lab">Pick up</div><div className="val">{order.vendorName}</div></div></div>
@@ -159,7 +172,7 @@ export default function RiderActivePage() {
           </div>
 
           {order.status === 'READY' && order.pickupPin && (
-            <div className="card card-pad" style={{ textAlign: 'center', border: '1px solid var(--brand)' }}>
+            <div className="card card-pad" style={{ textAlign: 'center', border: '1px solid var(--brand)' }} data-tour="delivery.pickupCode">
               <div style={{ fontSize: 11, fontWeight: 800, letterSpacing: 1, color: 'var(--brand)' }}>PICKUP CODE</div>
               <div style={{ fontSize: 34, fontWeight: 800, letterSpacing: 10, margin: '6px 0' }}>{order.pickupPin}</div>
               <p className="muted" style={{ fontSize: 13 }}>
@@ -170,8 +183,14 @@ export default function RiderActivePage() {
             </div>
           )}
 
+          {order.status === 'PICKED_UP' && (
+            <p className="muted" style={{ fontSize: 13 }}>
+              At the door, ask the customer for their 4-digit delivery PIN. You need it to mark the order delivered.
+            </p>
+          )}
           {action && order.status !== 'DELIVERED' && (
             <button
+              data-tour="delivery.cta"
               className="btn btn-rider btn-block btn-lg"
               onClick={() => (action.next === 'DELIVERED' ? openPinModal() : updateStatus(action.next))}
               disabled={updating || waitingForVendor}

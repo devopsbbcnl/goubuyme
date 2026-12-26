@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { api } from '@/lib/api';
+import { MenuItemEditor, StoreHoursEditor, ConfirmButton, manageBase, EditableItem, Availability } from './StoreManager';
 
 type Theme = Record<string, string>;
 
@@ -81,7 +82,7 @@ function Rows({ rows, T }: { rows: [string, React.ReactNode][]; T: Theme }) {
 }
 
 /** The complete menu of one location: every item with stock, price, availability and all its options. */
-function MenuPanel({ vendorId, T }: { vendorId: string; T: Theme }) {
+function MenuPanel({ vendorId, T, canEdit }: { vendorId: string; T: Theme; canEdit: boolean }) {
   const [data, setData] = useState<MenuResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
@@ -90,6 +91,14 @@ function MenuPanel({ vendorId, T }: { vendorId: string; T: Theme }) {
   const [stock, setStock] = useState<'all' | 'available' | 'low' | 'out'>('all');
   const [category, setCategory] = useState('');
   const [open, setOpen] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
+  const [editing, setEditing] = useState<EditableItem | 'new' | null>(null);
+  const [actionError, setActionError] = useState('');
+
+  const act = async (fn: () => Promise<unknown>) => {
+    setActionError('');
+    try { await fn(); setReload(n => n + 1); } catch (e) { setActionError(e instanceof Error ? e.message : 'Something went wrong.'); }
+  };
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 350);
@@ -107,7 +116,7 @@ function MenuPanel({ vendorId, T }: { vendorId: string; T: Theme }) {
       .then(r => setData(r.data))
       .catch(() => setFailed(true))
       .finally(() => setLoading(false));
-  }, [vendorId, debounced, stock, category]);
+  }, [vendorId, debounced, stock, category, reload]);
 
   const s = data?.summary;
   const tabBtn = (v: typeof stock, label: string) => (
@@ -120,7 +129,21 @@ function MenuPanel({ vendorId, T }: { vendorId: string; T: Theme }) {
 
   return (
     <div>
-      <Head label="Full menu" T={T} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+        <Head label="Full menu" T={T} />
+        {canEdit && (
+          <button type="button" onClick={() => setEditing('new')} style={{
+            padding: '6px 12px', borderRadius: 4, border: 'none', background: T.primary, color: '#fff',
+            fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer',
+          }}>+ Add item</button>
+        )}
+      </div>
+      {editing && (
+        <MenuItemEditor vendorId={vendorId} T={T} categories={data?.categories ?? []}
+          item={editing === 'new' ? null : editing}
+          onClose={() => setEditing(null)} onSaved={() => setReload(n => n + 1)} />
+      )}
+      {actionError && <div role="alert" style={{ fontSize: 12, color: T.error, marginBottom: 8 }}>{actionError}</div>}
       {s && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 10, marginBottom: 12 }}>
           {[
@@ -158,7 +181,7 @@ function MenuPanel({ vendorId, T }: { vendorId: string; T: Theme }) {
           <table style={{ width: '100%', minWidth: 640, borderCollapse: 'collapse' }}>
             <thead>
               <tr style={{ background: T.surface2 }}>
-                {['Item', 'Category', 'Price', 'Stock', 'Status', 'Ordered', 'Options'].map(h => (
+                {['Item', 'Category', 'Price', 'Stock', 'Status', 'Ordered', 'Options', ...(canEdit ? ['Actions'] : [])].map(h => (
                   <th key={h} style={{ padding: '9px 12px', fontSize: 10, fontWeight: 700, color: T.textSec, textAlign: 'left', textTransform: 'uppercase', letterSpacing: '0.4px', whiteSpace: 'nowrap' }}>{h}</th>
                 ))}
               </tr>
@@ -190,10 +213,24 @@ function MenuPanel({ vendorId, T }: { vendorId: string; T: Theme }) {
                       <td style={{ padding: '10px 12px' }}><Pill text={it.isAvailable ? 'Listed' : 'Hidden'} tone={it.isAvailable ? 'good' : 'neutral'} T={T} /></td>
                       <td style={{ padding: '10px 12px', fontSize: 12, color: T.textSec }}>{it.timesOrdered}×</td>
                       <td style={{ padding: '10px 12px', fontSize: 12, color: T.textSec }}>{optionCount ? `${optionCount} ${expanded ? '▾' : '▸'}` : '—'}</td>
+                      {canEdit && (
+                        <td style={{ padding: '10px 12px' }} onClick={e => e.stopPropagation()}>
+                          <div style={{ display: 'flex', gap: 4 }}>
+                            <button type="button" onClick={() => setEditing(it)} style={rowBtn(T)}>Edit</button>
+                            <button type="button" style={rowBtn(T)}
+                              onClick={() => act(() => api.patch(`${manageBase(vendorId)}/menu/${it.id}`, { isAvailable: !it.isAvailable }))}>
+                              {it.isAvailable ? 'Hide' : 'List'}
+                            </button>
+                            {it.timesOrdered === 0 && (
+                              <ConfirmButton T={T} onConfirm={() => act(() => api.del(`${manageBase(vendorId)}/menu/${it.id}`))} />
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                     {expanded && (
                       <tr style={{ background: T.surface2 }}>
-                        <td colSpan={7} style={{ padding: '10px 16px' }}>
+                        <td colSpan={canEdit ? 8 : 7} style={{ padding: '10px 16px' }}>
                           {it.description && <p style={{ margin: '0 0 8px', fontSize: 12, color: T.textSec, lineHeight: 1.5 }}>{it.description}</p>}
                           {it.drinkOptions.length > 0 && (
                             <div style={{ marginBottom: 8 }}>
@@ -226,12 +263,27 @@ function MenuPanel({ vendorId, T }: { vendorId: string; T: Theme }) {
   );
 }
 
+const rowBtn = (T: Theme): React.CSSProperties => ({
+  padding: '5px 10px', borderRadius: 4, border: `1px solid ${T.border}`, background: T.surface2, color: T.text,
+  fontSize: 11, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer', whiteSpace: 'nowrap',
+});
+
 // A keyed wrapper so a data row and its expansion row can be returned together from map().
 function FragmentRow({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-export function VendorFullDetail({ detail, T, onOpenVendor }: { detail: FullDetail; T: Theme; onOpenVendor: (id: string) => void }) {
+export function VendorFullDetail({ detail, T, onOpenVendor, canEdit = false }: {
+  detail: FullDetail; T: Theme; onOpenVendor: (id: string) => void;
+  /** Ops and super admins can edit the menu, hours and open/close on the vendor's behalf. */
+  canEdit?: boolean;
+}) {
+  const [editingHours, setEditingHours] = useState(false);
+  // What the hours editor last saved, so the read-only view is current after "Done".
+  const [latest, setLatest] = useState<Availability | null>(null);
+  const hours = latest?.businessHours ?? detail.businessHours ?? [];
+  const closures = latest?.temporaryClosures ?? detail.temporaryClosures ?? [];
+  const mode = latest?.availabilityOverride ?? detail.availabilityOverride;
   const link = (id: string, text: string) => (
     <button onClick={() => onOpenVendor(id)} style={{ color: T.primary, fontWeight: 700, fontSize: 13, background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left', fontFamily: 'inherit' }}>
       {text}
@@ -240,7 +292,7 @@ export function VendorFullDetail({ detail, T, onOpenVendor }: { detail: FullDeta
 
   const hoursByDay = DAYS.map((name, d) => ({
     name,
-    slots: (detail.businessHours ?? []).filter(h => h.dayOfWeek === d),
+    slots: hours.filter(h => h.dayOfWeek === d),
   }));
 
   return (
@@ -296,20 +348,29 @@ export function VendorFullDetail({ detail, T, onOpenVendor }: { detail: FullDeta
         </div>
       )}
 
-      <MenuPanel vendorId={detail.id} T={T} />
+      <MenuPanel vendorId={detail.id} T={T} canEdit={canEdit} />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 20 }}>
         <div>
-          <Head label="Opening hours" T={T} />
-          {(detail.businessHours?.length ?? 0) === 0 ? (
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+            <Head label="Opening hours" T={T} />
+            {canEdit && (
+              <button type="button" onClick={() => setEditingHours(v => !v)} style={rowBtn(T)}>
+                {editingHours ? 'Done' : 'Edit hours & open/close'}
+              </button>
+            )}
+          </div>
+          {editingHours ? (
+            <StoreHoursEditor vendorId={detail.id} T={T} onChanged={setLatest} />
+          ) : hours.length === 0 ? (
             <div style={{ fontSize: 12, color: T.textSec }}>No weekly schedule set.</div>
           ) : (
             <Rows T={T} rows={hoursByDay.map(d => [d.name, d.slots.length ? d.slots.map(s => `${s.openTime}–${s.closeTime}`).join(', ') : 'Closed'])} />
           )}
-          {(detail.temporaryClosures?.length ?? 0) > 0 && (
+          {!editingHours && closures.length > 0 && (
             <div style={{ marginTop: 12 }}>
               <div style={{ fontSize: 11, fontWeight: 700, color: T.textSec, marginBottom: 6 }}>TEMPORARY CLOSURES</div>
-              {detail.temporaryClosures!.map(c => (
+              {closures.map(c => (
                 <div key={c.id} style={{ fontSize: 12, color: T.text, marginBottom: 4 }}>
                   {when(c.startAt)} → {c.endAt ? when(c.endAt) : 'until reopened'}{c.reason ? ` · ${c.reason}` : ''}
                 </div>
@@ -321,7 +382,7 @@ export function VendorFullDetail({ detail, T, onOpenVendor }: { detail: FullDeta
         <div>
           <Head label="Settings and flags" T={T} />
           <Rows T={T} rows={[
-            ['Open/closed mode', detail.availabilityOverride ?? '—'],
+            ['Open/closed mode', mode ?? '—'],
             ['Timezone', detail.timezone ?? '—'],
             ['Auto-approve', detail.autoApprove ? 'Yes' : 'No'],
             ['Pharmacy flagged', detail.isPharmacyFlagged ? 'Yes' : 'No'],

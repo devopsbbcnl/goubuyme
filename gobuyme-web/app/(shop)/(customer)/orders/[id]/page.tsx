@@ -7,6 +7,8 @@ import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { useConfirm } from '@/components/ui/Confirm';
 import api from '@/services/api';
+import { useAutoTour } from '@/components/tour/useTour';
+import { TourHelpButton } from '@/components/tour/HelpBits';
 
 interface OrderDetail {
   id: string; orderNumber: string; status: string; totalAmount: number; deliveryFee: number;
@@ -94,6 +96,9 @@ export default function OrderDetailPage() {
     return `${Math.floor(total / 60)}:${(total % 60).toString().padStart(2, '0')}`;
   })();
 
+  const live = !!order && order.status !== 'DELIVERED' && order.status !== 'CANCELLED';
+  useAutoTour('customer.tracking', !loading && live && !cancelling);
+
   if (authLoading || !user || loading) return <div className="page-body"><div className="inner"><div className="sk" style={{ height: 400 }} /></div></div>;
   if (!order) return <div className="page-body"><div className="inner"><div className="empty"><div className="emoji">📦</div><h3>Order not found</h3></div></div></div>;
 
@@ -102,12 +107,15 @@ export default function OrderDetailPage() {
   return (
     <div className="page-body">
       <div className="inner">
-        <h1 className="t-page" style={{ marginBottom: 28 }}>Order #{order.orderNumber}</h1>
+        <div className="between" style={{ marginBottom: 28 }}>
+          <h1 className="t-page">Order #{order.orderNumber}</h1>
+          {live && <TourHelpButton tourId="customer.tracking" />}
+        </div>
         <div className="layout-grid" style={{ gap: 24 }}>
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {/* Progress */}
-            <div className="card card-pad">
+            <div className="card card-pad" data-tour="tracking.status">
               <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 20 }}>Order Progress</h3>
               <div className="steps">
                 {STEPS.map((s, i) => {
@@ -129,7 +137,7 @@ export default function OrderDetailPage() {
 
             {/* Cancel window */}
             {(canCancel || cancelling) && (
-              <div className="card card-pad">
+              <div className="card card-pad" data-tour="tracking.cancel">
                 <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 6 }}>Changed your mind?</h3>
                 <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>
                   {cancelling
@@ -144,10 +152,10 @@ export default function OrderDetailPage() {
 
             {/* Delivery PIN */}
             {order.deliveryPin && order.status !== 'DELIVERED' && order.status !== 'CANCELLED' && (
-              <div className="card card-pad" style={{ textAlign: 'center' }}>
+              <div className="card card-pad" style={{ textAlign: 'center' }} data-tour="tracking.pin">
                 <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 6 }}>🔒 Delivery PIN</h3>
                 <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>
-                  Share this PIN with your rider only when your order arrives.
+                  Share this PIN with your rider only when your order is in your hands.
                 </p>
                 <div style={{ fontSize: 32, fontWeight: 800, letterSpacing: 16, color: 'var(--brand)' }}>
                   {order.deliveryPin.split('').join('  ')}
@@ -157,7 +165,7 @@ export default function OrderDetailPage() {
 
             {/* Rider info */}
             {order.rider && (
-              <div className="card card-pad">
+              <div className="card card-pad" data-tour="tracking.rider">
                 <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>🏍️ Your Rider</h3>
                 <div className="between">
                   <span style={{ fontWeight: 700 }}>{order.rider.user.name}</span>
@@ -206,9 +214,9 @@ export default function OrderDetailPage() {
               <div className="muted" style={{ fontSize: 13 }}>🕐 {new Date(order.createdAt).toLocaleString()}</div>
             </div>
 
-            <div className="card card-pad">
+            <div className="card card-pad" data-tour="tracking.help">
               <h3 style={{ fontWeight: 800, fontSize: 15, marginBottom: 6 }}>Problem with this order?</h3>
-              <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>Missing items, delays or payment issues. We&apos;ll sort it out.</p>
+              <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>Missing items, delays or payment issues. Our support team will look into it.</p>
               <Link
                 href={`/help/new?orderId=${order.id}&orderNumber=${encodeURIComponent(order.orderNumber)}`}
                 className="btn btn-ghost btn-block"

@@ -63,6 +63,7 @@ export async function getChecklist(userId: string, role: string): Promise<Checkl
       where: { userId },
       select: {
         isOnline: true,
+        companyId: true,
         user: { select: { avatar: true } },
         payoutAccount: { select: { id: true } },
         document: { select: { status: true } },
@@ -74,6 +75,7 @@ export async function getChecklist(userId: string, role: string): Promise<Checkl
       hasAvatar: !!rider.user.avatar,
       documentStatus: rider.document?.status ?? null,
       hasPayoutAccount: !!rider.payoutAccount,
+      inFleet: !!rider.companyId,
       hasGoneOnline: rider.isOnline || rider._count.deliveries > 0,
     });
   }

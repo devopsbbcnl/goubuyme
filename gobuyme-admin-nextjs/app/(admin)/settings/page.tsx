@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import { api } from '@/lib/api';
-import { ReplayAdminTourButton } from '@/components/tour/AdminTour';
+import { AdminTourHelpButton, ReplayAdminTourButton, useAdminAutoTour } from '@/components/tour/AdminTour';
 
 interface SettingsApi {
   deliveryBaseFee: number;
@@ -208,6 +208,8 @@ export default function SettingsPage() {
     gap: 16,
   };
 
+  useAdminAutoTour('admin.settings', !loading);
+
   if (loading) {
     return (
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 200, fontSize: 13, color: T.textSec }}>
@@ -220,7 +222,10 @@ export default function SettingsPage() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <div style={{ fontSize: 20, fontWeight: 800, color: T.text }}>Settings</div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ fontSize: 20, fontWeight: 800, color: T.text }}>Settings</div>
+            <AdminTourHelpButton tourId="admin.settings" />
+          </div>
           <div style={{ fontSize: 13, color: T.textSec, marginTop: 2 }}>
             Live platform configuration
           </div>
@@ -275,7 +280,7 @@ export default function SettingsPage() {
       )}
 
 
-      <div style={sectionStyle}>
+      <div style={sectionStyle} data-tour="settings.delivery">
         <div style={sectionHeader}>Delivery Pricing</div>
         <div style={{ ...sectionBody, gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))' }}>
           <div>
@@ -297,7 +302,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <div style={sectionStyle}>
+      <div style={sectionStyle} data-tour="settings.commission">
         <div style={sectionHeader}>Commission Tiers</div>
         <div style={sectionBody}>
           <div>
@@ -320,7 +325,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <div style={sectionStyle}>
+      <div style={sectionStyle} data-tour="settings.policy">
         <div style={sectionHeader}>Order Policy</div>
         <div style={sectionBody}>
           <div>
@@ -392,7 +397,7 @@ export default function SettingsPage() {
         </div>
       </div>
 
-      <div style={sectionStyle}>
+      <div style={sectionStyle} data-tour="settings.appVersion">
         <div style={sectionHeader}>Mobile App Version</div>
         <div style={sectionBody}>
           <div>

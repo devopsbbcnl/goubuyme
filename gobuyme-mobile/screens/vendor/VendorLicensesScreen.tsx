@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context/ThemeContext';
 import api from '@/services/api';
+import { HelpNote } from '@/components/tour/HelpBits';
 import { CenteredKeyboardModal } from '@/components/ui/CenteredKeyboardModal';
 
 import { uploadKycImage as uploadImage } from '@/utils/kycUpload';
@@ -165,6 +166,10 @@ export default function VendorLicensesScreen() {
         <Text style={[styles.sub, { color: T.textSec }]}>
           Required for pharmacies, NAFDAC-regulated products, and high-risk food categories. Verified licenses unlock the Premium Verified badge.
         </Text>
+
+        <HelpNote title="Why verify?" icon="shield-checkmark-outline" style={{ marginBottom: 20 }}>
+          Customers see your badge on your store, and verified stores can be listed ahead of unverified ones. ID Verified, then Business Verified (CAC), then Premium Verified (an approved license). GoBuyMe reviews each document, and its status shows on this screen.
+        </HelpNote>
 
         {loading ? (
           <ActivityIndicator color={T.primary} style={{ marginTop: 40 }} />

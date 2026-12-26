@@ -9,6 +9,7 @@ import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context/ThemeContext';
+import { HelpNote } from '@/components/tour/HelpBits';
 import api from '@/services/api';
 import { KeyboardAvoidingWrapper } from '@/components/ui/KeyboardAvoidingWrapper';
 
@@ -214,6 +215,9 @@ export default function RiderDocumentScreen() {
         <Text style={[styles.sub, { color: T.textSec }]}>
           Your NIN, a selfie, and vehicle/guarantor details are required before your account can be activated.
         </Text>
+        <HelpNote style={{ marginTop: 12 }} title="Why we ask for these">
+          They keep customers and vendors safe, and they are how GoBuyMe approves your account. You can go online and accept jobs once you are approved. Each document's status shows on this screen.
+        </HelpNote>
 
         {loading ? (
           <ActivityIndicator color={T.primary} style={{ marginTop: 40 }} />

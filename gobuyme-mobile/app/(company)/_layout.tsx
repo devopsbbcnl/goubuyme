@@ -85,6 +85,15 @@ export default function CompanyLayout() {
           }}
         />
         <Tabs.Screen
+          name="payouts"
+          options={{
+            title: 'Payouts',
+            tabBarIcon: ({ color, focused }) => (
+              <Ionicons name={focused ? 'wallet' : 'wallet-outline'} size={22} color={color} />
+            ),
+          }}
+        />
+        <Tabs.Screen
           name="account"
           options={{
             title: 'Account',

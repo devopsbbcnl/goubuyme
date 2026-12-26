@@ -583,20 +583,25 @@ model Favorite {
 }
 
 model Earning {
-  id            String       @id @default(uuid())
+  id            String            @id @default(uuid())
   riderId       String
-  orderId       String       @unique
+  orderId       String            @unique
   grossAmount   Float
   platformCut   Float
   netAmount     Float
-  payoutStatus  PayoutStatus @default(PENDING)
+  payoutStatus  PayoutStatus      @default(PENDING)
   payoutBatchId String?
-  createdAt     DateTime     @default(now())
-  payoutBatch   PayoutBatch? @relation(fields: [payoutBatchId], references: [id])
-  rider         Rider        @relation(fields: [riderId], references: [id])
-  order         Order        @relation(fields: [orderId], references: [id])
+  createdAt     DateTime          @default(now())
+  payoutBatch   PayoutBatch?      @relation(fields: [payoutBatchId], references: [id])
+  rider         Rider             @relation(fields: [riderId], references: [id])
+  order         Order             @relation(fields: [orderId], references: [id])
+  /// Fleet the rider was in when this was earned. When set, it is paid into the company's account, never the rider's.
+  /// Fixed at delivery time, so joining or leaving a fleet later does not move money already earned.
+  companyId     String?
+  company       LogisticsCompany? @relation(fields: [companyId], references: [id], onDelete: SetNull)
 
   @@index([riderId])
+  @@index([companyId])
   @@index([payoutStatus])
   @@map("earnings")
 }
@@ -621,19 +626,23 @@ model VendorPayout {
 }
 
 model PayoutBatch {
-  id                   String         @id @default(uuid())
+  id                   String            @id @default(uuid())
   batchDate            DateTime
-  status               PayoutStatus   @default(PENDING)
-  totalRiderPayout     Float          @default(0)
-  totalVendorPayout    Float          @default(0)
-  totalPlatformRevenue Float          @default(0)
+  status               PayoutStatus      @default(PENDING)
+  totalRiderPayout     Float             @default(0)
+  totalVendorPayout    Float             @default(0)
+  totalPlatformRevenue Float             @default(0)
   paystackBatchRef     String?
   processedAt          DateTime?
   failureReason        String?
-  createdAt            DateTime       @default(now())
+  createdAt            DateTime          @default(now())
   riderEarnings        Earning[]
   vendorPayouts        VendorPayout[]
+  /// Set when the batch paid a logistics company for its fleet's deliveries.
+  companyId            String?
+  company              LogisticsCompany? @relation(fields: [companyId], references: [id], onDelete: SetNull)
 
+  @@index([companyId])
   @@map("payout_batches")
 }
 
@@ -650,17 +659,19 @@ model Referral {
 }
 
 model PayoutAccount {
-  id                    String   @id @default(uuid())
-  vendorId              String?  @unique
-  riderId               String?  @unique
+  id                    String            @id @default(uuid())
+  vendorId              String?           @unique
+  riderId               String?           @unique
+  companyId             String?           @unique
   bankName              String
   accountNumber         String
   accountName           String
   paystackRecipientCode String?
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-  rider                 Rider?   @relation(fields: [riderId], references: [id])
-  vendor                Vendor?  @relation(fields: [vendorId], references: [id])
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+  rider                 Rider?            @relation(fields: [riderId], references: [id])
+  vendor                Vendor?           @relation(fields: [vendorId], references: [id])
+  company               LogisticsCompany? @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@map("payout_accounts")
 }
@@ -2091,6 +2102,8 @@ model Broadcast {
   emailType      BroadcastEmailType?
   /// The longer email text; falls back to `body` when null.
   emailBody      String?
+  /// A picture shown at the top of the email (a public file on our media storage).
+  emailImageUrl  String?
   /// Accounts the email was addressed to (each one a Resend message).
   emailCount     Int                 @default(0)
   createdAt      DateTime            @default(now())
@@ -2137,6 +2150,11 @@ model LogisticsCompany {
   user               User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   riders             Rider[]
   invites            FleetInvite[]
+  /// The one bank account a company's fleet is paid into. Fleet riders cannot add their own.
+  payoutAccount      PayoutAccount?
+  /// Rider earnings owed to this company (earned while the rider was in its fleet).
+  earnings           Earning[]
+  payoutBatches      PayoutBatch[]
 
   @@index([approvalStatus])
   @@map("logistics_companies")

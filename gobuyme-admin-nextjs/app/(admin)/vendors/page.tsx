@@ -11,6 +11,7 @@ import { AddVendorModal } from '@/components/vendor/AddVendorModal';
 import { Pagination } from '@/components/ui/Pagination';
 import { OtherRoles, OtherRole } from '@/components/ui/OtherRoles';
 import { api } from '@/lib/api';
+import { AdminTourHelpButton, useAdminAutoTour } from '@/components/tour/AdminTour';
 import { VendorFullDetail, FullDetail } from '@/components/vendor/VendorFullDetail';
 
 type Status = 'APPROVED' | 'PENDING' | 'REJECTED' | 'SUSPENDED';
@@ -315,6 +316,8 @@ export default function VendorsPage() {
 
   const tabs: Array<'ALL' | Status> = ['ALL', 'PENDING', 'APPROVED', 'SUSPENDED', 'REJECTED'];
 
+  useAdminAutoTour('admin.vendors', !loading && !detailOpen && !addVendorOpen);
+
   return (
     <>
       <AddVendorModal
@@ -337,18 +340,21 @@ export default function VendorsPage() {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
           <div>
-            <div style={{ fontSize: 20, fontWeight: 800, color: T.text }}>Vendors</div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div style={{ fontSize: 20, fontWeight: 800, color: T.text }}>Vendors</div>
+              <AdminTourHelpButton tourId="admin.vendors" />
+            </div>
             <div style={{ fontSize: 13, color: T.textSec }}>
               {loading ? 'Loading…' : `${total} total`}
             </div>
           </div>
-          <button onClick={() => setAddVendorOpen(true)} style={{ padding: '10px 20px', borderRadius: 4, background: T.primary, border: 'none', color: '#fff', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
+          <button data-tour="vendors.add" onClick={() => setAddVendorOpen(true)} style={{ padding: '10px 20px', borderRadius: 4, background: T.primary, border: 'none', color: '#fff', fontSize: 13, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}>
             + Add Vendor
           </button>
         </div>
 
         <div style={{ display: 'flex', gap: 10, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', rowGap: 10 }}>
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          <div data-tour="vendors.tabs" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
             {tabs.map(t => (
               <button key={t} onClick={() => { setFilter(t); setPage(1); }} style={{
                 padding: '7px 14px', borderRadius: 4,
@@ -426,9 +432,10 @@ export default function VendorsPage() {
                     No vendors match the current filter.
                   </td>
                 </tr>
-              ) : vendors.map(v => (
+              ) : vendors.map((v, idx) => (
                 <tr
                   key={v.id}
+                  data-tour={idx === 0 ? 'vendors.firstRow' : undefined}
                   onClick={() => openDetail(v.id)}
                   style={{ borderTop: `1px solid ${T.border}`, cursor: 'pointer', transition: 'background 0.1s' }}
                   onMouseEnter={e => (e.currentTarget.style.background = T.surface2)}
@@ -636,7 +643,7 @@ export default function VendorsPage() {
             )}
 
             {/* Branches, full menu, hours, payouts, promotions, orders, flags */}
-            <VendorFullDetail detail={detail} T={T} onOpenVendor={openDetail} />
+            <VendorFullDetail detail={detail} T={T} onOpenVendor={openDetail} canEdit={user?.role === 'SUPER_ADMIN' || user?.role === 'OPERATIONS_ADMIN'} />
 
             {/* Document section */}
             <div>

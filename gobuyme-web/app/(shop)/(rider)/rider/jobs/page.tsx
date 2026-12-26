@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useToast } from '@/components/ui/Toast';
 import Image from 'next/image';
 import api from '@/services/api';
+import { useAutoTour } from '@/components/tour/useTour';
+import { TourHelpButton } from '@/components/tour/HelpBits';
 
 // Flat shape returned by GET /riders/me/available-jobs (see rider.controller.ts getAvailableJobs)
 interface Job {
@@ -44,6 +46,8 @@ export default function RiderJobsPage() {
 
   useEffect(() => { load(); const id = setInterval(load, 15000); return () => clearInterval(id); }, []);
 
+  useAutoTour('rider.jobs', !loading);
+
   const accept = async (orderId: string) => {
     setAccepting(orderId);
     try {
@@ -63,7 +67,10 @@ export default function RiderJobsPage() {
           <h1 className="t-page">Available Jobs</h1>
           <p className="muted" style={{ fontSize: 13, marginTop: 4 }}>Nearest pickup first · refreshes every 15 seconds</p>
         </div>
-        <button className="btn btn-ghost btn-sm" onClick={load}>↻ Refresh</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <TourHelpButton tourId="rider.jobs" />
+          <button className="btn btn-ghost btn-sm" onClick={load} data-tour="jobs.refresh">↻ Refresh</button>
+        </div>
       </div>
 
       {loading ? (
@@ -71,11 +78,11 @@ export default function RiderJobsPage() {
           {[1,2,3].map(i => <div key={i} className="sk" style={{ height: 200 }} />)}
         </div>
       ) : jobs.length === 0 ? (
-        <div className="empty"><div className="emoji">🏍️</div><h3>No jobs right now</h3><p>Stay online and we'll notify you when a job comes in.</p></div>
+        <div className="empty"><div className="emoji">🏍️</div><h3>No jobs right now</h3><p>Jobs only reach you while you are online. Check that you are online on your dashboard, and this list will update by itself.</p></div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 16 }}>
-          {jobs.map(job => (
-            <div key={job.orderId} className="card" style={{ overflow: 'hidden' }}>
+          {jobs.map((job, idx) => (
+            <div key={job.orderId} className="card" style={{ overflow: 'hidden' }} data-tour={idx === 0 ? 'jobs.firstCard' : undefined}>
               <div className="between" style={{ padding: '14px 16px', borderBottom: '1px solid var(--line)' }}>
                 <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
                   {job.vendorImg ? <Image src={job.vendorImg} alt="" width={44} height={44} style={{ borderRadius: 6, objectFit: 'cover' }} /> : <div style={{ width: 44, height: 44, borderRadius: 6, background: 'var(--surface2)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 20 }}>🏪</div>}

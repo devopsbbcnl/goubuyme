@@ -3,6 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useToast } from '@/components/ui/Toast';
 import api from '@/services/api';
+import { HelpNote } from '@/components/tour/HelpBits';
 import { uploadKycImage } from '@/services/cloudinary';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -375,6 +376,9 @@ export default function VendorDocumentsPage() {
           Submit your KYC and compliance documents. All changes trigger a new review.
         </p>
       </div>
+      <HelpNote title="Why verify?" style={{ marginBottom: 20 }}>
+        Customers see your badge on your store, and verified stores can be listed ahead of unverified ones. ID Verified, then Business Verified (CAC), then Premium Verified (an approved license). GoBuyMe reviews each document, and its status shows on this page.
+      </HelpNote>
 
       <IdentitySection initial={idDoc} onSaved={d => setIdDoc({ ...d, status: 'PENDING' } as IdDocument)} />
 

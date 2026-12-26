@@ -26,6 +26,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '@/services/api';
 import { KeyboardAvoidingWrapper } from '@/components/ui/KeyboardAvoidingWrapper';
 import { DEFAULT_CATEGORY_TAGS, DEFAULT_TERMINOLOGY, VendorTerminology } from '@/utils/vendorTerminology';
+import { DRINK_SUGGESTIONS, MENU_HELP, groupSuggestions, isFoodStore } from '@/utils/menuHelp';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { useTour } from '@/components/tour/TourProvider';
 
 interface DrinkOption {
 	id: string;
@@ -107,6 +110,8 @@ export default function ManageMenuScreen() {
 
 	const [terms, setTerms] = useState<VendorTerminology>(DEFAULT_TERMINOLOGY);
 	const [categoryList, setCategoryList] = useState<string[]>(DEFAULT_CATEGORY_TAGS);
+	const [vendorCategory, setVendorCategory] = useState<string | null>(null);
+	const { runNow } = useTour();
 	const [items, setItems] = useState<MenuItem[]>([]);
 	const positioner = useImagePositioner();
 	const [loading, setLoading] = useState(true);
@@ -133,6 +138,13 @@ export default function ManageMenuScreen() {
 	const [newOptPrice, setNewOptPrice] = useState('');
 	const [optSaving, setOptSaving] = useState(false);
 
+	const suggestions = groupSuggestions(vendorCategory);
+	/** Example option for a group, when its name matches one of the suggestions. */
+	const optionExample = (groupName: string) =>
+		suggestions.find((g) => g.name.toLowerCase() === groupName.trim().toLowerCase())?.example ?? 'e.g. Semo';
+
+	useAutoTour('vendor.menu', !loading && !sheetVisible && !drinkSheetItem && !optSheetItem);
+
 	// Normalize menu items to ensure arrays are always defined
 	const normalizeMenuItem = (item: any): MenuItem => ({
 		...item,
@@ -155,6 +167,7 @@ export default function ManageMenuScreen() {
 			const profile = profileRes.data.data;
 			if (profile?.terminology) setTerms(profile.terminology);
 			if (profile?.categoryTags) setCategoryList(profile.categoryTags);
+			if (profile?.category) setVendorCategory(profile.category);
 		} catch {
 			Alert.alert('Error', 'Could not load your items.');
 		} finally {
@@ -257,6 +270,18 @@ export default function ManageMenuScreen() {
 				const res = await api.post('/vendors/me/menu', payload);
 				const newItem = normalizeMenuItem(res.data.data);
 				setItems((prev) => [newItem, ...prev]);
+				closeSheet();
+				// Most vendors never find drinks and add-ons, so ask once, right after the item exists.
+				if (isFoodStore(vendorCategory) && newItem.drinkOptions.length === 0 && newItem.optionGroups.length === 0) {
+					setTimeout(() => {
+						Alert.alert(MENU_HELP.nudgeTitle, MENU_HELP.nudgeBody(newItem.name), [
+							{ text: 'Not now', style: 'cancel' },
+							{ text: 'Add drinks', onPress: () => openDrinkSheet(newItem) },
+							{ text: 'Add choices', onPress: () => openOptSheet(newItem) },
+						]);
+					}, 400);
+				}
+				return;
 			}
 			closeSheet();
 		} catch (err: any) {
@@ -386,6 +411,14 @@ export default function ManageMenuScreen() {
 
 	const closeOptSheet = () => setOptSheetItem(null);
 
+	/** From the edit form: close it, then open the drinks or add-ons sheet (modals cannot stack). */
+	const openExtrasFromForm = (kind: 'drinks' | 'addons') => {
+		if (!editing) return;
+		const item = items.find((it) => it.id === editing.id) ?? editing;
+		closeSheet();
+		setTimeout(() => (kind === 'drinks' ? openDrinkSheet(item) : openOptSheet(item)), 350);
+	};
+
 	const handleAddOptionGroup = async () => {
 		if (!optSheetItem) return;
 		const name = newGroupName.trim();
@@ -400,6 +433,10 @@ export default function ManageMenuScreen() {
 			setOptSheetItem(prev => prev ? { ...prev, optionGroups: [...prev.optionGroups, newGroup] } : null);
 			setNewGroupName('');
 			setNewGroupRequired(false);
+			// A group with nothing in it shows nothing to customers: go straight to its first option.
+			setAddingToGroupId(newGroup.id);
+			setNewOptName('');
+			setNewOptPrice('');
 		} catch (err: any) {
 			Alert.alert('Error', err?.response?.data?.message ?? 'Could not add option group.');
 		} finally {
@@ -532,14 +569,24 @@ export default function ManageMenuScreen() {
 				>
 					<Ionicons name="arrow-back" size={22} color={T.text} />
 				</TouchableOpacity>
-				<Text style={[styles.pageTitle, { color: T.text }]}>{terms.itemPlural}</Text>
+				<Text style={[styles.pageTitle, { color: T.text, flex: 1, marginLeft: 4 }]}>{terms.itemPlural}</Text>
 				<TouchableOpacity
-					onPress={openAdd}
-					style={[styles.addBtn, { backgroundColor: T.primary }]}
+					onPress={() => runNow('vendor.menu')}
+					style={styles.iconBtn}
+					hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+					accessibilityLabel="How this screen works"
 				>
-					<Ionicons name="add" size={18} color="#fff" />
-					<Text style={styles.addBtnText}>Add</Text>
+					<Ionicons name="help-circle-outline" size={22} color={T.textSec} />
 				</TouchableOpacity>
+				<TourTarget id="menu.add">
+					<TouchableOpacity
+						onPress={openAdd}
+						style={[styles.addBtn, { backgroundColor: T.primary }]}
+					>
+						<Ionicons name="add" size={18} color="#fff" />
+						<Text style={styles.addBtnText}>Add</Text>
+					</TouchableOpacity>
+				</TourTarget>
 			</View>
 
 			{loading ? (
@@ -562,7 +609,7 @@ export default function ManageMenuScreen() {
 						No {terms.itemPlural.toLowerCase()} yet
 					</Text>
 					<Text style={[styles.emptySub, { color: T.textSec }]}>
-						Tap Add to create your first {itemLower}
+						Tap Add to create your first {itemLower}. A clear photo, a short description, and drinks or choices make it easier for customers to order.
 					</Text>
 				</View>
 			) : (
@@ -570,9 +617,10 @@ export default function ManageMenuScreen() {
 					contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
 					showsVerticalScrollIndicator={false}
 				>
-					{items.map((item) => (
+					{items.map((item, i) => (
 						<ItemCard
 							key={item.id}
+							first={i === 0}
 							item={item}
 							T={T}
 							onEdit={() => openEdit(item)}
@@ -603,6 +651,8 @@ export default function ManageMenuScreen() {
 						</View>
 						<KeyboardAvoidingWrapper>
 						<ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 24 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+							{drinkSheetItem && <Text style={[styles.drinkPrice, { color: T.textSec, marginTop: 0, marginBottom: 6 }]}>{drinkSheetItem.name}</Text>}
+							<Text style={[styles.sheetIntro, { color: T.textSec }]}>{MENU_HELP.drinksIntro}</Text>
 							{(drinkSheetItem?.drinkOptions ?? []).length === 0 ? (
 								<Text style={[styles.drinkEmpty, { color: T.textMuted }]}>No drink options yet. Add one below.</Text>
 							) : (
@@ -631,6 +681,12 @@ export default function ManageMenuScreen() {
 							)}
 							<View style={[styles.drinkAddBox, { borderColor: T.border, backgroundColor: T.bg }]}>
 								<Text style={[styles.fieldLabel, { color: T.textSec, marginTop: 0 }]}>Add a Drink Option</Text>
+								<SuggestionChips
+									T={T}
+									options={DRINK_SUGGESTIONS.filter(d => !(drinkSheetItem?.drinkOptions ?? []).some(o => o.name.toLowerCase() === d.toLowerCase()))}
+									selected={drinkName}
+									onPick={setDrinkName}
+								/>
 								<TextInput
 									value={drinkName}
 									onChangeText={setDrinkName}
@@ -685,6 +741,7 @@ export default function ManageMenuScreen() {
 						</View>
 						<KeyboardAvoidingWrapper>
 						<ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 16, paddingBottom: 32 }} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+							<Text style={[styles.sheetIntro, { color: T.textSec }]}>{MENU_HELP.addonsIntro}</Text>
 							{(optSheetItem?.optionGroups ?? []).length === 0 && (
 								<Text style={[styles.drinkEmpty, { color: T.textMuted }]}>No option groups yet. Add one below.</Text>
 							)}
@@ -693,10 +750,16 @@ export default function ManageMenuScreen() {
 									<View style={styles.optGroupHeader}>
 										<View style={{ flex: 1 }}>
 											<Text style={[styles.optGroupName, { color: T.text }]}>{group.name}</Text>
-											{group.required && (
-												<View style={[styles.requiredPill, { backgroundColor: `${T.primary}18` }]}>
-													<Text style={[styles.requiredPillText, { color: T.primary }]}>Required</Text>
-												</View>
+											<View style={[styles.requiredPill, { backgroundColor: group.required ? `${T.primary}18` : T.surface }]}>
+												<Text style={[styles.requiredPillText, { color: group.required ? T.primary : T.textSec }]}>
+													{group.required ? 'Required' : 'Optional'}
+												</Text>
+											</View>
+											<Text style={[styles.hintText, { color: T.textMuted, marginTop: 3 }]}>
+												{group.required ? MENU_HELP.required : MENU_HELP.optional}
+											</Text>
+											{group.items.length === 0 && (
+												<Text style={[styles.hintText, { color: '#E23B3B' }]}>Add at least one option, or customers will not see this group.</Text>
 											)}
 										</View>
 										<TouchableOpacity
@@ -735,7 +798,7 @@ export default function ManageMenuScreen() {
 											<TextInput
 												value={newOptName}
 												onChangeText={setNewOptName}
-												placeholder="Option name (e.g. Semo)"
+												placeholder={`Option name (${optionExample(group.name)})`}
 												placeholderTextColor={T.textMuted}
 												style={[styles.input, { backgroundColor: T.surface, borderColor: T.border, color: T.text, marginBottom: 8 }]}
 											/>
@@ -747,6 +810,7 @@ export default function ManageMenuScreen() {
 												keyboardType="numeric"
 												style={[styles.input, { backgroundColor: T.surface, borderColor: T.border, color: T.text }]}
 											/>
+											<Text style={[styles.hintText, { color: T.textMuted }]}>{MENU_HELP.extraPrice}</Text>
 											<View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
 												<TouchableOpacity
 													onPress={() => { setAddingToGroupId(null); setNewOptName(''); setNewOptPrice(''); }}
@@ -780,6 +844,18 @@ export default function ManageMenuScreen() {
 							))}
 							<View style={[styles.drinkAddBox, { borderColor: T.border, backgroundColor: T.bg, marginTop: 8 }]}>
 								<Text style={[styles.fieldLabel, { color: T.textSec, marginTop: 0 }]}>Add Option Group</Text>
+								<SuggestionChips
+									T={T}
+									options={suggestions
+										.filter(g => !(optSheetItem?.optionGroups ?? []).some(x => x.name.toLowerCase() === g.name.toLowerCase()))
+										.map(g => g.name)}
+									selected={newGroupName}
+									onPick={(name) => {
+										setNewGroupName(name);
+										const s = suggestions.find(g => g.name === name);
+										if (s) setNewGroupRequired(s.required);
+									}}
+								/>
 								<TextInput
 									value={newGroupName}
 									onChangeText={setNewGroupName}
@@ -790,7 +866,9 @@ export default function ManageMenuScreen() {
 								<View style={[styles.toggleRow, { borderColor: T.border, marginTop: 0 }]}>
 									<View style={{ flex: 1 }}>
 										<Text style={[styles.toggleLabel, { color: T.text }]}>Required</Text>
-										<Text style={[styles.toggleSub, { color: T.textSec }]}>Customer must choose one</Text>
+										<Text style={[styles.toggleSub, { color: T.textSec }]}>
+											{newGroupRequired ? MENU_HELP.required : `${MENU_HELP.optional}. Switch on if they must pick one.`}
+										</Text>
 									</View>
 									<Switch
 										value={newGroupRequired}
@@ -902,10 +980,13 @@ export default function ManageMenuScreen() {
 								label="Description"
 								value={form.description}
 								onChangeText={(v) => setForm((f) => ({ ...f, description: v }))}
-								placeholder="Optional"
+								placeholder={MENU_HELP.description}
 								multiline
 								T={T}
 							/>
+							<Text style={[styles.hintText, { color: T.textMuted }]}>
+								Customers read this before ordering, and search uses it too.
+							</Text>
 							<FormField
 								label="Price (₦) *"
 								value={form.price}
@@ -923,6 +1004,7 @@ export default function ManageMenuScreen() {
 								keyboardType="number-pad"
 								T={T}
 							/>
+							<Text style={[styles.hintText, { color: T.textMuted }]}>{MENU_HELP.stock}</Text>
 
 							{/* Category picker */}
 							<Text style={[styles.fieldLabel, { color: T.textSec }]}>{terms.tagLabel}</Text>
@@ -978,6 +1060,36 @@ export default function ManageMenuScreen() {
 								/>
 							</View>
 
+							{/* Drinks and add-ons: edited in their own sheets, reachable from here */}
+							<Text style={[styles.fieldLabel, { color: T.textSec, marginTop: 18 }]}>Drinks and choices</Text>
+							{editing ? (
+								<>
+									{([
+										{ kind: 'drinks' as const, icon: 'water-outline' as const, title: 'Drinks', count: (items.find(it => it.id === editing.id) ?? editing).drinkOptions.length, sub: 'Drinks customers can add to this item' },
+										{ kind: 'addons' as const, icon: 'options-outline' as const, title: 'Add-ons and choices', count: (items.find(it => it.id === editing.id) ?? editing).optionGroups.length, sub: 'e.g. choice of protein or swallow, size, extras' },
+									]).map(row => (
+										<TouchableOpacity
+											key={row.kind}
+											onPress={() => openExtrasFromForm(row.kind)}
+											style={[styles.extrasFormBtn, { borderColor: T.border, backgroundColor: T.bg }]}
+											activeOpacity={0.8}
+										>
+											<Ionicons name={row.icon} size={18} color={row.count > 0 ? T.primary : T.textSec} />
+											<View style={{ flex: 1 }}>
+												<Text style={[styles.toggleLabel, { color: T.text }]}>
+													{row.title}{row.count > 0 ? ` · ${row.count}` : ''}
+												</Text>
+												<Text style={[styles.toggleSub, { color: T.textSec }]}>{row.count > 0 ? 'Tap to change' : row.sub}</Text>
+											</View>
+											<Ionicons name="chevron-forward" size={16} color={T.textMuted} />
+										</TouchableOpacity>
+									))}
+									<Text style={[styles.hintText, { color: T.textMuted }]}>Opening these closes this form, so save any other changes first.</Text>
+								</>
+							) : (
+								<Text style={[styles.hintText, { color: T.textMuted, marginTop: 0 }]}>{MENU_HELP.newItemExtras}</Text>
+							)}
+
 							{/* Save button */}
 							<TouchableOpacity
 								onPress={handleSave}
@@ -1002,7 +1114,56 @@ export default function ManageMenuScreen() {
 
 // ── Sub-components ──────────────────────────────────────────────────────────
 
+/** Ready-made names a vendor can tap instead of typing (drinks, option groups). */
+function SuggestionChips({ options, selected, onPick, T }: {
+	options: string[]; selected: string; onPick: (name: string) => void; T: any;
+}) {
+	if (options.length === 0) return null;
+	return (
+		<>
+			<Text style={[styles.hintText, { color: T.textMuted, marginTop: 0, marginBottom: 6 }]}>Tap a suggestion or type your own</Text>
+			<View style={styles.chipRow}>
+				{options.map((name) => {
+					const on = selected.trim().toLowerCase() === name.toLowerCase();
+					return (
+						<TouchableOpacity
+							key={name}
+							onPress={() => onPick(name)}
+							style={[styles.chip, { borderColor: on ? T.primary : T.border, backgroundColor: on ? `${T.primary}18` : T.surface }]}
+						>
+							<Text style={[styles.chipText, { color: on ? T.primary : T.text }]}>{name}</Text>
+						</TouchableOpacity>
+					);
+				})}
+			</View>
+		</>
+	);
+}
+
+/** Labelled button for drinks or add-ons on an item card (these used to be bare icons nobody found). */
+function ExtrasButton({ icon, label, emptyLabel, count, onPress, T }: {
+	icon: keyof typeof Ionicons.glyphMap; label: string; emptyLabel: string; count: number; onPress: () => void; T: any;
+}) {
+	const has = count > 0;
+	return (
+		<TouchableOpacity
+			onPress={onPress}
+			activeOpacity={0.8}
+			style={[
+				styles.extrasBtn,
+				{ borderColor: has ? T.primary : T.border, backgroundColor: has ? `${T.primary}12` : 'transparent' },
+			]}
+		>
+			<Ionicons name={has ? icon : 'add'} size={14} color={has ? T.primary : T.textSec} />
+			<Text style={[styles.extrasBtnText, { color: has ? T.primary : T.textSec }]} numberOfLines={1}>
+				{has ? `${label} · ${count}` : emptyLabel}
+			</Text>
+		</TouchableOpacity>
+	);
+}
+
 function ItemCard({
+	first,
 	item,
 	T,
 	onEdit,
@@ -1011,6 +1172,8 @@ function ItemCard({
 	onDrinks,
 	onOptions,
 }: {
+	/** The first card carries the tour's highlight targets. */
+	first: boolean;
 	item: MenuItem;
 	T: any;
 	onEdit: () => void;
@@ -1071,37 +1234,39 @@ function ItemCard({
 				<Text style={[styles.stockText, { color: item.stockQuantity > 0 ? T.textSec : '#E23B3B' }]}>
 					{item.stockQuantity > 0 ? `${item.stockQuantity} in stock` : 'Out of stock'}
 				</Text>
+				{(() => {
+					const extras = (
+						<View style={styles.extrasRow}>
+							<ExtrasButton icon="water-outline" label="Drinks" emptyLabel="Add drinks" count={(item.drinkOptions ?? []).length} onPress={onDrinks} T={T} />
+							<ExtrasButton icon="options-outline" label="Add-ons" emptyLabel="Add choices" count={(item.optionGroups ?? []).length} onPress={onOptions} T={T} />
+						</View>
+					);
+					return first ? <TourTarget id="menu.extras">{extras}</TourTarget> : extras;
+				})()}
 				<View style={styles.cardFooter}>
-					<Switch
-						value={item.isAvailable}
-						onValueChange={onToggle}
-						trackColor={{ false: T.border, true: T.primary }}
-						thumbColor="#fff"
-						style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
-					/>
-					<Text
-						style={[
-							styles.availText,
-							{ color: item.isAvailable ? T.primary : T.textMuted },
-						]}
-					>
-						{item.isAvailable ? 'Available' : 'Unavailable'}
-					</Text>
+					{(() => {
+						const availability = (
+							<View style={{ flexDirection: 'row', alignItems: 'center' }}>
+								<Switch
+									value={item.isAvailable}
+									onValueChange={onToggle}
+									trackColor={{ false: T.border, true: T.primary }}
+									thumbColor="#fff"
+									style={{ transform: [{ scaleX: 0.8 }, { scaleY: 0.8 }] }}
+								/>
+								<Text
+									style={[
+										styles.availText,
+										{ color: item.isAvailable ? T.primary : T.textMuted },
+									]}
+								>
+									{item.isAvailable ? 'Available' : 'Unavailable'}
+								</Text>
+							</View>
+						);
+						return first ? <TourTarget id="menu.availability">{availability}</TourTarget> : availability;
+					})()}
 					<View style={{ flex: 1 }} />
-					<TouchableOpacity
-						onPress={onDrinks}
-						style={styles.iconBtn}
-						hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-					>
-						<Ionicons name="water-outline" size={18} color={(item.drinkOptions ?? []).length > 0 ? T.primary : T.textSec} />
-					</TouchableOpacity>
-					<TouchableOpacity
-						onPress={onOptions}
-						style={styles.iconBtn}
-						hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
-					>
-						<Ionicons name="options-outline" size={18} color={(item.optionGroups ?? []).length > 0 ? T.primary : T.textSec} />
-					</TouchableOpacity>
 					<TouchableOpacity
 						onPress={onEdit}
 						style={styles.iconBtn}
@@ -1206,7 +1371,22 @@ const styles = StyleSheet.create({
 	cardCat: { fontSize: 11, marginTop: 2 },
 	cardPrice: { fontSize: 14, fontWeight: '800', marginTop: 4 },
 	stockText: { fontSize: 11, fontWeight: '600', marginTop: 2 },
-	cardFooter: { flexDirection: 'row', alignItems: 'center', marginTop: 8 },
+	cardFooter: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+	extrasRow: { flexDirection: 'row', gap: 8, marginTop: 8 },
+	extrasBtn: {
+		flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
+		borderWidth: 1, borderRadius: 4, paddingVertical: 6, paddingHorizontal: 6,
+	},
+	extrasBtnText: { fontSize: 12, fontWeight: '700' },
+	sheetIntro: { fontSize: 13, lineHeight: 19, marginBottom: 14 },
+	hintText: { fontSize: 11, marginTop: 5, lineHeight: 16 },
+	chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 },
+	chip: { borderWidth: 1, borderRadius: 999, paddingVertical: 5, paddingHorizontal: 10 },
+	chipText: { fontSize: 12, fontWeight: '600' },
+	extrasFormBtn: {
+		flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 4,
+		padding: 12, marginTop: 8,
+	},
 	availText: { fontSize: 11, fontWeight: '600', marginLeft: -4 },
 	featuredPill: { borderRadius: 4, paddingHorizontal: 5, paddingVertical: 2 },
 	featuredPillText: { fontSize: 10, fontWeight: '700' },

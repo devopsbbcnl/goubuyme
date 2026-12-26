@@ -8,37 +8,18 @@ import { useCommissionRates } from '@/hooks/useCommissionRates';
 import DeleteAccountModal from '@/components/ui/DeleteAccountModal';
 import { AnalyticsConsentRow } from '@/components/AnalyticsConsentRow';
 import { ReplayTourRow } from '@/components/tour/ReplayTourRow';
+import { useAutoTour } from '@/components/tour/useTour';
+import { HelpNote, TourHelpButton } from '@/components/tour/HelpBits';
+import { PayoutAccountForm } from '@/components/payout/PayoutAccountForm';
 
 // ── Nigerian bank list ─────────────────────────────────────────────────────────
 
-const BANKS = [
-  { name: 'Access Bank',       code: '044' },
-  { name: 'Ecobank Nigeria',   code: '050' },
-  { name: 'FCMB',              code: '214' },
-  { name: 'Fidelity Bank',     code: '070' },
-  { name: 'First Bank',        code: '011' },
-  { name: 'GTBank',            code: '058' },
-  { name: 'Heritage Bank',     code: '030' },
-  { name: 'Keystone Bank',     code: '082' },
-  { name: 'Kuda Bank',         code: '90267' },
-  { name: 'Moniepoint MFB',    code: '50515' },
-  { name: 'OPay',              code: '100004' },
-  { name: 'PalmPay',           code: '100033' },
-  { name: 'Polaris Bank',      code: '076' },
-  { name: 'Stanbic IBTC',      code: '221' },
-  { name: 'Sterling Bank',     code: '232' },
-  { name: 'UBA',               code: '033' },
-  { name: 'Union Bank',        code: '032' },
-  { name: 'Unity Bank',        code: '215' },
-  { name: 'Wema Bank',         code: '035' },
-  { name: 'Zenith Bank',       code: '057' },
-];
 
 // ── Section wrapper ────────────────────────────────────────────────────────────
 
-function Section({ title, sub, children }: { title: string; sub?: string; children: React.ReactNode }) {
+function Section({ title, sub, children, tour }: { title: string; sub?: string; children: React.ReactNode; tour?: string }) {
   return (
-    <div className="card card-pad">
+    <div className="card card-pad" data-tour={tour}>
       <div style={{ marginBottom: 18 }}>
         <h2 style={{ fontSize: 16, fontWeight: 800 }}>{title}</h2>
         {sub && <p className="muted" style={{ fontSize: 13, marginTop: 2 }}>{sub}</p>}
@@ -325,7 +306,7 @@ function BusinessHoursSection() {
   if (loading) return <Section title="Business Hours"><div className="sk" style={{ height: 160 }} /></Section>;
 
   return (
-    <Section title="Business Hours & Availability" sub="Your store opens and closes itself based on this schedule">
+    <Section tour="hours.section" title="Business Hours & Availability" sub="Your store opens and closes itself based on this schedule">
       {status && (
         <div style={{ marginBottom: 18, padding: '10px 14px', borderRadius: 4, background: 'var(--surface2)', display: 'flex', alignItems: 'center', gap: 8 }}>
           <span style={{ fontSize: 14 }}>{status.isOpen ? '🟢' : '🔴'}</span>
@@ -333,7 +314,7 @@ function BusinessHoursSection() {
         </div>
       )}
 
-      <div style={{ marginBottom: 22 }}>
+      <div style={{ marginBottom: 22 }} data-tour="hours.mode">
         <div className="label" style={{ marginBottom: 8 }}>Mode</div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {([
@@ -428,7 +409,7 @@ function TemporaryClosureSection() {
   if (loading) return <Section title="Temporary Closure"><div className="sk" style={{ height: 60 }} /></Section>;
 
   return (
-    <Section title="Temporary Closure" sub="Close early for a holiday, restock, or emergency — overrides your schedule until you reopen">
+    <Section tour="hours.closure" title="Temporary Closure" sub="Close early for a holiday, restock, or emergency — overrides your schedule until you reopen">
       {closures.length > 0 && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 14 }}>
           {closures.map(c => (
@@ -502,6 +483,9 @@ function CommissionTierSection() {
 
   return (
     <Section title="Commission Tier" sub="Your current tier affects your commission rate and available features">
+      <HelpNote style={{ marginBottom: 14 }}>
+        Standard takes a smaller commission. Growth takes a bit more and unlocks promo cards on the customer home screen. The rate is what GoBuyMe takes from each order subtotal.
+      </HelpNote>
       <div style={{ display: 'flex', gap: 12, marginBottom: 18, flexWrap: 'wrap' }}>
         {(['TIER_1', 'TIER_2'] as const).map(t => (
           <div key={t} style={{
@@ -563,98 +547,12 @@ function CommissionTierSection() {
 // ── Payout Account ─────────────────────────────────────────────────────────────
 
 function PayoutAccountSection() {
-  const toast = useToast();
-  const [loading, setLoading]   = useState(true);
-  const [saving, setSaving]     = useState(false);
-  const [existing, setExisting] = useState<{ bankName: string; accountNumber: string; accountName: string } | null>(null);
-  const [open, setOpen]         = useState(false);
-  const [form, setForm] = useState({ bankName: '', bankCode: '', accountNumber: '', accountName: '', mfaCode: '' });
-  const sf = <K extends keyof typeof form>(k: K, v: string) => setForm(f => ({ ...f, [k]: v }));
-
-  useEffect(() => {
-    api.get('/vendors/me/payout-account')
-      .then(r => setExisting(r.data.data ?? null))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
-
-  const save = async () => {
-    if (!form.bankName || !form.bankCode || !form.accountNumber || !form.accountName) {
-      toast('All bank fields are required', 'error'); return;
-    }
-    if (form.accountNumber.length < 10) { toast('Account number must be at least 10 digits', 'error'); return; }
-    setSaving(true);
-    try {
-      const headers: Record<string, string> = {};
-      if (form.mfaCode) headers['x-mfa-code'] = form.mfaCode;
-      const { data } = await api.post('/vendors/me/payout-account', {
-        bankName: form.bankName,
-        bankCode: form.bankCode,
-        accountNumber: form.accountNumber,
-        accountName: form.accountName,
-      }, { headers });
-      setExisting({ bankName: form.bankName, accountNumber: `****${form.accountNumber.slice(-4)}`, accountName: form.accountName });
-      setOpen(false);
-      toast(data.message ?? 'Payout account saved', 'success');
-    } catch (e: any) { toast(e?.response?.data?.message ?? 'Save failed', 'error'); }
-    finally { setSaving(false); }
-  };
-
-  if (loading) return <Section title="Payout Account"><div className="sk" style={{ height: 60 }} /></Section>;
-
   return (
     <Section title="Payout Account" sub="Bank account where your daily payouts are sent">
-      {existing && !open && (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 14px', background: 'var(--surface2)', borderRadius: 4, marginBottom: 12 }}>
-          <div>
-            <div style={{ fontWeight: 700, fontSize: 14 }}>{existing.accountName}</div>
-            <div className="muted" style={{ fontSize: 13, marginTop: 2 }}>{existing.bankName} · {existing.accountNumber}</div>
-          </div>
-          <span className="badge badge-success" style={{ fontSize: 11 }}>Registered</span>
-        </div>
-      )}
-
-      {!open ? (
-        <button className="btn btn-ghost btn-sm" onClick={() => {
-          setForm({ bankName: '', bankCode: '', accountNumber: '', accountName: '', mfaCode: '' });
-          setOpen(true);
-        }}>
-          {existing ? '✏️ Update Bank Details' : '+ Add Payout Account'}
-        </button>
-      ) : (
-        <div>
-          <div className="form-grid-2">
-            <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-              <label className="label">Bank *</label>
-              <select className="select" value={form.bankCode} onChange={e => {
-                const bank = BANKS.find(b => b.code === e.target.value);
-                setForm(f => ({ ...f, bankCode: e.target.value, bankName: bank?.name ?? '' }));
-              }}>
-                <option value="">Select bank…</option>
-                {BANKS.map(b => <option key={b.code} value={b.code}>{b.name}</option>)}
-              </select>
-            </div>
-            <div className="form-group">
-              <label className="label">Account Number *</label>
-              <input className="input" type="text" inputMode="numeric" maxLength={10} value={form.accountNumber} onChange={e => sf('accountNumber', e.target.value.replace(/\D/g, ''))} placeholder="10-digit NUBAN" />
-            </div>
-            <div className="form-group">
-              <label className="label">Account Name *</label>
-              <input className="input" value={form.accountName} onChange={e => sf('accountName', e.target.value)} placeholder="As on your bank records" />
-            </div>
-            <div className="form-group">
-              <label className="label">Authenticator Code <span className="muted" style={{ fontSize: 11 }}>(if 2FA enabled)</span></label>
-              <input className="input" type="text" inputMode="numeric" maxLength={6} placeholder="Optional" value={form.mfaCode} onChange={e => sf('mfaCode', e.target.value.replace(/\D/g, ''))} />
-            </div>
-          </div>
-          <div style={{ display: 'flex', gap: 8, marginTop: 4 }}>
-            <button className="btn btn-ghost" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="btn btn-primary" disabled={saving} onClick={save}>
-              {saving ? <><span className="spin" />Saving…</> : 'Save Payout Account'}
-            </button>
-          </div>
-        </div>
-      )}
+      <HelpNote style={{ marginBottom: 14 }}>
+        Payouts are sent every evening at 7 PM. We check the account name with your bank before saving, so make sure it is your business or your own name.
+      </HelpNote>
+      <PayoutAccountForm endpoint="/vendors/me/payout-account" />
     </Section>
   );
 }
@@ -711,9 +609,14 @@ export default function VendorSettingsPage() {
     api.get('/vendors/me').then(r => setIsManager(r.data.data?.accessLevel === 'BRANCH_MANAGER')).catch(() => {});
   }, []);
 
+  useAutoTour('vendor.hours');
+
   return (
     <div>
-      <h1 className="t-page" style={{ marginBottom: 28 }}>Settings</h1>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 28 }}>
+        <h1 className="t-page">Settings</h1>
+        <TourHelpButton tourId="vendor.hours" />
+      </div>
       <div className="masonry-2col" style={{ maxWidth: 1040 }}>
         <BusinessHoursSection />
         <TemporaryClosureSection />

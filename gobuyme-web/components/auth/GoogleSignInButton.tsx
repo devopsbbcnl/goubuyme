@@ -8,6 +8,9 @@ import { useToast } from '@/components/ui/Toast';
 import api from '@/services/api';
 import { trackAdEvent } from '@/services/marketingTags';
 
+const AGE_DECLINED_MESSAGE =
+  'To create an account, please confirm you are 18 or older and accept the Terms of Service and Privacy Policy.';
+
 const GOOGLE_CLIENT_ID = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID ?? '';
 
 declare global {
@@ -40,6 +43,7 @@ export default function GoogleSignInButton({ next = '/', label = 'continue_with'
   const [pendingToken, setPendingToken] = useState<string | null>(null);
   const [adult, setAdult] = useState(false);
   const [agreed, setAgreed] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const signIn = useCallback(async (idToken: string, declared: boolean) => {
     setErr('');
@@ -62,12 +66,36 @@ export default function GoogleSignInButton({ next = '/', label = 'continue_with'
     } catch (e: unknown) {
       const axiosErr = e as { response?: { data?: { message?: string; errors?: { code?: string }[] } } };
       if (axiosErr.response?.data?.errors?.some(x => x.code === 'AGE_CONFIRMATION_REQUIRED')) {
+        setAdult(false);
+        setAgreed(false);
         setPendingToken(idToken);
         return;
       }
       setErr(axiosErr.response?.data?.message ?? 'Google sign-in failed. Please try again.');
     }
   }, [login, next, router, toast]);
+
+  const createAccount = async () => {
+    if (!pendingToken) return;
+    setCreating(true);
+    try { await signIn(pendingToken, true); } finally { setCreating(false); }
+  };
+
+  // Closing without confirming leaves no account, so say why on the page.
+  const declineAge = useCallback(() => {
+    if (creating) return;
+    setPendingToken(null);
+    setAdult(false);
+    setAgreed(false);
+    setErr(AGE_DECLINED_MESSAGE);
+  }, [creating]);
+
+  useEffect(() => {
+    if (!pendingToken) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') declineAge(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [pendingToken, declineAge]);
 
   const handleCredential = useCallback(
     (response: { credential: string }) => signIn(response.credential, false),
@@ -107,27 +135,41 @@ export default function GoogleSignInButton({ next = '/', label = 'continue_with'
         strategy="afterInteractive"
         onReady={() => setScriptReady(true)}
       />
-      <div ref={containerRef} style={{ display: pendingToken ? 'none' : 'flex', justifyContent: 'center' }} />
+      <div ref={containerRef} style={{ display: 'flex', justifyContent: 'center' }} />
       {pendingToken && (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, textAlign: 'left' }}>
-          <div style={{ fontSize: 13, color: 'var(--muted)' }}>One last step to create your account:</div>
-          <label style={{ display: 'flex', gap: 10, fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, cursor: 'pointer' }}>
-            <input type="checkbox" checked={adult} onChange={e => setAdult(e.target.checked)}
-              style={{ marginTop: 3, accentColor: 'var(--brand)', width: 16, height: 16, flexShrink: 0 }} />
-            I confirm that I am 18 years of age or older.
-          </label>
-          <label style={{ display: 'flex', gap: 10, fontSize: 13, color: 'var(--muted)', lineHeight: 1.5, cursor: 'pointer' }}>
-            <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)}
-              style={{ marginTop: 3, accentColor: 'var(--brand)', width: 16, height: 16, flexShrink: 0 }} />
-            <span>
-              I agree to the <a href="/terms" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--brand)', fontWeight: 700 }}>Terms of Service</a>{' '}
-              and <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--brand)', fontWeight: 700 }}>Privacy Policy</a>.
-            </span>
-          </label>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button type="button" className="btn btn-primary" disabled={!adult || !agreed}
-              onClick={() => void signIn(pendingToken, true)}>Create account</button>
-            <button type="button" className="btn" onClick={() => { setPendingToken(null); setAdult(false); setAgreed(false); }}>Cancel</button>
+        <div className="modal-overlay" onClick={e => { if (e.target === e.currentTarget) declineAge(); }}>
+          <div className="modal" role="dialog" aria-modal="true" aria-labelledby="age-consent-title">
+            <div className="modal-head">
+              <h3 id="age-consent-title">One last step</h3>
+              <button type="button" onClick={declineAge} className="icon-btn" style={{ color: 'var(--muted)' }} aria-label="Close">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+            <div className="modal-body" style={{ display: 'flex', flexDirection: 'column', gap: 14, textAlign: 'left' }}>
+              <p style={{ fontSize: 13, color: 'var(--muted)', lineHeight: 1.6, margin: 0 }}>
+                You're creating a new GoBuyMe account with Google. Please confirm the two points below to finish.
+              </p>
+              <label style={{ display: 'flex', gap: 10, fontSize: 14, lineHeight: 1.5, cursor: 'pointer' }}>
+                <input type="checkbox" checked={adult} onChange={e => setAdult(e.target.checked)}
+                  style={{ marginTop: 3, accentColor: 'var(--brand)', width: 16, height: 16, flexShrink: 0 }} />
+                I confirm that I am 18 years of age or older.
+              </label>
+              <label style={{ display: 'flex', gap: 10, fontSize: 14, lineHeight: 1.5, cursor: 'pointer' }}>
+                <input type="checkbox" checked={agreed} onChange={e => setAgreed(e.target.checked)}
+                  style={{ marginTop: 3, accentColor: 'var(--brand)', width: 16, height: 16, flexShrink: 0 }} />
+                <span>
+                  I agree to the <a href="/terms" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--brand)', fontWeight: 700 }}>Terms of Service</a>{' '}
+                  and <a href="/privacy" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--brand)', fontWeight: 700 }}>Privacy Policy</a>.
+                </span>
+              </label>
+              <div style={{ display: 'flex', gap: 10, marginTop: 4 }}>
+                <button type="button" className="btn btn-primary" style={{ flex: 1 }} disabled={!adult || !agreed || creating}
+                  onClick={() => void createAccount()}>{creating ? 'Creating account…' : 'Create account'}</button>
+                <button type="button" className="btn" onClick={declineAge} disabled={creating}>Cancel</button>
+              </div>
+            </div>
           </div>
         </div>
       )}

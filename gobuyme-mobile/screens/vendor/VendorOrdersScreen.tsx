@@ -20,6 +20,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '@/services/api';
 import { useCommissionRates } from '@/hooks/useCommissionRates';
 import { normalizeVendorOrderStatus } from '@/services/orderStatus';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { ScreenHelpButton } from '@/components/tour/HelpBits';
 
 type RawStatus =
 	| 'PENDING'
@@ -209,6 +211,8 @@ export default function VendorOrdersScreen() {
 		}
 	};
 
+	useAutoTour('vendor.orders', !loading && !rejectTarget);
+
 	const filtered = orders.filter((o) => {
 		if (activeTab === 'ALL') return true;
 		if (activeTab === 'ACTIVE')
@@ -228,10 +232,12 @@ export default function VendorOrdersScreen() {
 						{orders.length}
 					</Text>
 				</View>
+				<View style={{ flex: 1 }} />
+				<ScreenHelpButton tourId="vendor.orders" />
 			</View>
 
 			{/* Filter tabs */}
-			<View style={[styles.tabsWrapper, { borderBottomColor: T.border }]}>
+			<TourTarget id="orders.tabs" style={[styles.tabsWrapper, { borderBottomColor: T.border }]}>
 				<ScrollView
 					horizontal
 					showsHorizontalScrollIndicator={false}
@@ -294,7 +300,7 @@ export default function VendorOrdersScreen() {
 						);
 					})}
 				</ScrollView>
-			</View>
+			</TourTarget>
 
 			{loading ? (
 				<View style={styles.centered}>
@@ -340,12 +346,13 @@ export default function VendorOrdersScreen() {
 							</Text>
 						</View>
 					) : (
-						filtered.map((order) => {
+						filtered.map((order, idx) => {
 							const meta = STATUS_META[order.status] ?? STATUS_META.PENDING;
 							const isNew = order.status === 'PENDING';
 							const isPreparing =
 								order.status === 'PREPARING' || order.status === 'ACCEPTED';
 							return (
+								<TourTarget key={order.id} id={idx === 0 ? 'orders.firstCard' : `orders.card.${order.id}`}>
 								<TouchableOpacity
 									key={order.id}
 									activeOpacity={0.85}
@@ -490,6 +497,7 @@ export default function VendorOrdersScreen() {
 										</View>
 									</View>
 								</TouchableOpacity>
+								</TourTarget>
 							);
 						})
 					)}
@@ -510,7 +518,7 @@ export default function VendorOrdersScreen() {
 					<View style={[styles.modalBox, { backgroundColor: T.surface, borderColor: T.border }]}>
 						<Text style={[styles.modalTitle, { color: T.text }]}>Reject Order</Text>
 						<Text style={[styles.modalSub, { color: T.textSec }]}>
-							{rejectTarget?.orderNumber} · Why are you rejecting this order?
+							{rejectTarget?.orderNumber} · Why are you rejecting this order? The customer sees your reason, and a paid order is refunded to their GoBuyMe store credit.
 						</Text>
 						<TextInput
 							style={[

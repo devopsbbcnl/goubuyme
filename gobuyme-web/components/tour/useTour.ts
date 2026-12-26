@@ -36,9 +36,9 @@ export async function runTour(tourId: TourId, startAt = 0): Promise<void> {
   try {
     const { driver } = await import('driver.js');
     const steps = TOURS[tourId].steps
-      .filter((s) => !s.target || visible(s.target))
+      .filter((s) => !s.target || s.orCentred || visible(s.target))
       .map((s) => ({
-        ...(s.target ? { element: `[data-tour="${s.target}"]` } : {}),
+        ...(s.target && visible(s.target) ? { element: `[data-tour="${s.target}"]` } : {}),
         popover: { title: s.title, description: s.body },
       }));
 

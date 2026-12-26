@@ -21,6 +21,7 @@ import { CenteredKeyboardModal } from '@/components/ui/CenteredKeyboardModal';
 import { forwardGeocode } from '@/services/geocoding';
 import { setActiveVendorId } from '@/services/vendorLocation';
 import api from '@/services/api';
+import { HelpNote } from '@/components/tour/HelpBits';
 
 interface Manager {
 	id: string;
@@ -496,6 +497,9 @@ export default function VendorBranchesScreen() {
 					Every branch is its own store: separate menu, stock, hours and orders, listed on its own to customers.
 					You manage all of them from this account, and can give each branch manager their own login.
 				</Text>
+				<HelpNote title="What a branch manager can do" style={{ marginBottom: 16 }}>
+					A manager runs their branch day to day: orders, menu, stock and hours. Payouts, your commission plan, locations and verification stay with you, the owner.
+				</HelpNote>
 
 				{loading ? (
 					<ActivityIndicator color={T.primary} style={{ marginTop: 32 }} />

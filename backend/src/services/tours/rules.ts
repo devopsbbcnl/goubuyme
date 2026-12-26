@@ -25,9 +25,25 @@ const ADMIN_ROLES = ['SUPER_ADMIN', 'OPERATIONS_ADMIN', 'SUPPORT_ADMIN'];
 
 export const TOURS: TourDefinition[] = [
   { id: 'customer.home', roles: ['CUSTOMER'], version: 1, title: 'Getting around GoBuyMe' },
+  { id: 'customer.store', roles: ['CUSTOMER'], version: 1, title: 'Ordering from a store' },
+  { id: 'customer.checkout', roles: ['CUSTOMER'], version: 1, title: 'Checking out' },
+  { id: 'customer.tracking', roles: ['CUSTOMER'], version: 1, title: 'Tracking your order' },
   { id: 'vendor.dashboard', roles: ['VENDOR'], version: 1, title: 'Your store dashboard' },
+  { id: 'vendor.menu', roles: ['VENDOR'], version: 1, title: 'Setting up your menu' },
+  { id: 'vendor.orders', roles: ['VENDOR'], version: 1, title: 'Handling orders' },
+  { id: 'vendor.earnings', roles: ['VENDOR'], version: 1, title: 'Earnings and payouts' },
+  { id: 'vendor.promotions', roles: ['VENDOR'], version: 1, title: 'Promo cards' },
+  { id: 'vendor.hours', roles: ['VENDOR'], version: 1, title: 'Opening hours' },
   { id: 'rider.dashboard', roles: ['RIDER'], version: 1, title: 'Your rider dashboard' },
+  { id: 'rider.jobs', roles: ['RIDER'], version: 1, title: 'Finding jobs' },
+  { id: 'rider.delivery', roles: ['RIDER'], version: 1, title: 'Making a delivery' },
+  { id: 'rider.earnings', roles: ['RIDER'], version: 1, title: 'Earnings and payouts' },
   { id: 'admin.console', roles: ADMIN_ROLES, version: 1, title: 'The admin console' },
+  { id: 'admin.vendors', roles: ADMIN_ROLES, version: 1, title: 'Approving vendors' },
+  { id: 'admin.riders', roles: ADMIN_ROLES, version: 1, title: 'Approving riders' },
+  { id: 'admin.orders', roles: ADMIN_ROLES, version: 1, title: 'Handling orders' },
+  { id: 'admin.payouts', roles: ADMIN_ROLES, version: 1, title: 'Payouts' },
+  { id: 'admin.settings', roles: ADMIN_ROLES, version: 1, title: 'Platform settings' },
 ];
 
 export function findTour(tourId: string): TourDefinition | undefined {
@@ -145,6 +161,8 @@ export interface RiderFacts {
   /** Status of the rider's documents, or null when none have been uploaded. */
   documentStatus: 'PENDING' | 'VERIFIED' | 'REJECTED' | null;
   hasPayoutAccount: boolean;
+  /** In a logistics company's fleet: paid through the company's account, so no bank account step. */
+  inFleet?: boolean;
   /** Online now, or has ever been given a delivery. */
   hasGoneOnline: boolean;
 }
@@ -212,13 +230,13 @@ export function riderChecklist(f: RiderFacts): Checklist {
       done: f.documentStatus !== null && !docsRejected,
       target: 'rider.documents',
     },
-    {
+    ...(f.inFleet ? [] : [<ChecklistItem>{
       key: 'payout',
       title: 'Add a bank account for payouts',
       hint: 'Your earnings are paid here every evening.',
       done: f.hasPayoutAccount,
       target: 'rider.payout',
-    },
+    }]),
     {
       key: 'online',
       title: 'Go online for the first time',

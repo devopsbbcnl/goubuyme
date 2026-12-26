@@ -21,6 +21,8 @@ import api from '@/services/api';
 import { useCommissionRates, CommissionRates } from '@/hooks/useCommissionRates';
 import MfaCodeModal from '@/components/MfaCodeModal';
 import { KeyboardAvoidingWrapper } from '@/components/ui/KeyboardAvoidingWrapper';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { HelpNote, ScreenHelpButton } from '@/components/tour/HelpBits';
 
 interface Earnings {
   thisMonth: { amount: number; orders: number };
@@ -252,6 +254,8 @@ export default function VendorEarningsScreen() {
     }
   };
 
+  useAutoTour('vendor.earnings', !loading && !showTierModal && !showBankPicker && !mfaModal);
+
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: T.bg, alignItems: 'center', justifyContent: 'center' }}>
@@ -283,10 +287,11 @@ export default function VendorEarningsScreen() {
             <Ionicons name="arrow-back" size={22} color={T.text} />
           </TouchableOpacity>
           <Text style={[styles.pageTitle, { color: T.text }]}>Earnings</Text>
-          <View style={{ width: 38 }} />
+          <ScreenHelpButton tourId="vendor.earnings" />
         </View>
 
         {/* Hero — All Time */}
+        <TourTarget id="earnings.summary">
         <View style={[styles.heroCard, { backgroundColor: T.primary, ...shadows.primaryGlow(T.primary) }]}>
           <View style={styles.heroBadge}>
             <Text style={styles.heroBadgeText}>ALL TIME</Text>
@@ -321,10 +326,11 @@ export default function VendorEarningsScreen() {
               {fmt(earnings?.pendingPayout ?? 0)}
             </Text>
             <Text style={[styles.statSub, { color: T.textMuted }]}>
-              Paid out automatically
+              Paid to your bank every evening
             </Text>
           </View>
         </View>
+        </TourTarget>
 
         {/* Weekly activity chart */}
         <View style={[styles.chartCard, { backgroundColor: T.surface, borderColor: T.border }]}>
@@ -409,7 +415,7 @@ export default function VendorEarningsScreen() {
 
         {/* Payout Account */}
         {!isManager && (
-        <View style={{ paddingHorizontal: 20, marginTop: 24 }}>
+        <TourTarget id="earnings.payout" style={{ paddingHorizontal: 20, marginTop: 24 }}>
           <View style={styles.sectionRow}>
             <Text style={[styles.sectionTitle, { color: T.text }]}>Payout Account</Text>
             {payoutAccount && (
@@ -441,7 +447,13 @@ export default function VendorEarningsScreen() {
               <Ionicons name="add-circle-outline" size={20} color={T.primary} />
               <Text style={[styles.addBankText, { color: T.primary }]}>Add Payout Account</Text>
             </TouchableOpacity>
-          ) : (
+          ) : null}
+          {!payoutAccount && !showBankForm ? (
+            <HelpNote style={{ marginTop: 10 }}>
+              You need a payout account to be paid. We check the account name with your bank before saving, so check it is your business or your own name.
+            </HelpNote>
+          ) : null}
+          {!showBankForm ? null : (
             <View style={[styles.bankFormCard, { backgroundColor: T.surface, borderColor: T.border }]}>
               <TouchableOpacity
                 style={[styles.bankPickerBtn, { backgroundColor: T.bg, borderColor: T.border }]}
@@ -503,12 +515,12 @@ export default function VendorEarningsScreen() {
               </View>
             </View>
           )}
-        </View>
+        </TourTarget>
         )}
 
         {/* Commission Plan */}
         {tierInfo && !isManager && (
-          <View style={{ paddingHorizontal: 20, marginTop: 24, marginBottom: 8 }}>
+          <TourTarget id="earnings.plan" style={{ paddingHorizontal: 20, marginTop: 24, marginBottom: 8 }}>
             <View style={styles.sectionRow}>
               <Text style={[styles.sectionTitle, { color: T.text }]}>Commission Plan</Text>
             </View>
@@ -555,7 +567,10 @@ export default function VendorEarningsScreen() {
                 </TouchableOpacity>
               )}
             </View>
-          </View>
+            <HelpNote style={{ marginTop: 10 }}>
+              Standard takes a smaller commission. Growth takes a bit more and unlocks promo cards on the customer home screen. The rate shown is what GoBuyMe takes from each order subtotal.
+            </HelpNote>
+          </TourTarget>
         )}
       </ScrollView>
 

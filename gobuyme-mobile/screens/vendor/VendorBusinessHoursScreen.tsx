@@ -17,6 +17,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '@/services/api';
 import { PrimaryButton } from '@/components/ui/PrimaryButton';
 import { KeyboardAvoidingWrapper } from '@/components/ui/KeyboardAvoidingWrapper';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { HelpNote, ScreenHelpButton } from '@/components/tour/HelpBits';
 
 const DAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -146,6 +148,8 @@ export default function VendorBusinessHoursScreen() {
     }
   };
 
+  useAutoTour('vendor.hours', !loading);
+
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: T.bg, alignItems: 'center', justifyContent: 'center' }}>
@@ -165,7 +169,7 @@ export default function VendorBusinessHoursScreen() {
           <Ionicons name="arrow-back" size={22} color={T.text} />
         </TouchableOpacity>
         <Text style={[styles.title, { color: T.text }]}>Business Hours</Text>
-        <View style={{ width: 38 }} />
+        <ScreenHelpButton tourId="vendor.hours" />
       </View>
 
       <KeyboardAvoidingWrapper>
@@ -178,7 +182,7 @@ export default function VendorBusinessHoursScreen() {
         )}
 
         <Text style={[styles.sectionLabel, { color: T.textMuted }]}>MODE</Text>
-        <View style={styles.modeRow}>
+        <TourTarget id="hours.mode" style={styles.modeRow}>
           {MODES.map(m => (
             <TouchableOpacity
               key={m.key}
@@ -197,13 +201,20 @@ export default function VendorBusinessHoursScreen() {
               </Text>
             </TouchableOpacity>
           ))}
-        </View>
+        </TourTarget>
+        <Text style={[styles.hint, { color: T.textSec, marginTop: 8 }]}>
+          {mode === 'AUTO'
+            ? 'Auto: your store opens and closes by the schedule below.'
+            : mode === 'FORCE_OPEN'
+              ? 'Always Open: customers can order at any time until you change this.'
+              : 'Always Closed: customers cannot order until you change this.'}
+        </Text>
 
         <Text style={[styles.sectionLabel, { color: T.textMuted, marginTop: 22 }]}>WEEKLY SCHEDULE</Text>
         <Text style={[styles.hint, { color: T.textSec }]}>
           In Auto mode your store opens and closes itself based on this schedule.
         </Text>
-        <View style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
+        <TourTarget id="hours.schedule" style={[styles.card, { backgroundColor: T.surface, borderColor: T.border }]}>
           {DAY_LABELS.map((label, i) => (
             <View
               key={label}
@@ -242,7 +253,7 @@ export default function VendorBusinessHoursScreen() {
               )}
             </View>
           ))}
-        </View>
+        </TourTarget>
 
         <View style={{ marginTop: 16 }}>
           <PrimaryButton onPress={saveHours} loading={saving} disabled={saving}>

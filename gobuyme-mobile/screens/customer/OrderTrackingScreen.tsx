@@ -17,6 +17,9 @@ import TrackingMap from '@/components/maps/TrackingMap';
 import { useOrderTracking, OrderStatus } from '@/hooks/useOrderTracking';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import api from '@/services/api';
+import { liveEtaLabel } from '@/utils/eta';
+import { TourTarget, useAutoTour } from '@/components/tour/TourTarget';
+import { ScreenHelpButton } from '@/components/tour/HelpBits';
 
 function formatCountdown(ms: number): string {
 	const total = Math.max(0, Math.floor(ms / 1000));
@@ -61,9 +64,6 @@ export default function OrderTrackingScreen() {
 
 	const orderId = params.orderId ?? null;
 	const orderNumber = params.orderNumber ?? '';
-	const etaMinutes = params.estimatedTime
-		? parseInt(params.estimatedTime, 10)
-		: null;
 
 	const {
 		status,
@@ -136,6 +136,10 @@ export default function OrderTrackingScreen() {
 	// it to the rider at handover to confirm delivery.
 	const showPin = !!deliveryPin && !done && !cancelled;
 	const inTransit = status === 'PICKED_UP' || status === 'IN_TRANSIT';
+	// Counted from the rider's live position, not the estimate made when the order was placed.
+	const etaLabel = inTransit ? liveEtaLabel(riderLocation, customerLocation) : null;
+
+	useAutoTour('customer.tracking', !!orderId && !done && !cancelled && !cancelling);
 
 	const handleCall = () => {
 		if (!rider?.phone) return;
@@ -161,7 +165,7 @@ export default function OrderTrackingScreen() {
 				<Text style={[styles.headerTitle, { color: T.text }]}>
 					Order Tracking
 				</Text>
-				<View style={{ width: 30 }} />
+				<ScreenHelpButton tourId="customer.tracking" />
 			</View>
 
 			<ScrollView
@@ -175,10 +179,10 @@ export default function OrderTrackingScreen() {
 						riderPosition={riderLocation}
 					/>
 
-					{inTransit && etaMinutes !== null && (
+					{etaLabel && (
 						<View style={styles.etaChip}>
 							<Ionicons name="flash" size={12} color={T.primary} />
-							<Text style={styles.etaText}>{etaMinutes} min away</Text>
+							<Text style={styles.etaText}>{etaLabel === 'Arriving' ? 'Arriving now' : `${etaLabel} away`}</Text>
 						</View>
 					)}
 
@@ -188,6 +192,7 @@ export default function OrderTrackingScreen() {
 					</View>
 				</View>
 
+				<TourTarget id="tracking.status">
 				<View
 					style={[
 						styles.card,
@@ -249,8 +254,10 @@ export default function OrderTrackingScreen() {
 						))}
 					</View>
 				</View>
+				</TourTarget>
 
 				{(showCancel || cancelling) && (
+					<TourTarget id="tracking.cancel">
 					<View
 						style={[
 							styles.card,
@@ -280,9 +287,11 @@ export default function OrderTrackingScreen() {
 							)}
 						</TouchableOpacity>
 					</View>
+					</TourTarget>
 				)}
 
 				{orderId && (
+					<TourTarget id="tracking.help">
 					<TouchableOpacity
 						activeOpacity={0.8}
 						onPress={() => router.push({ pathname: '/help/new', params: { orderId, orderNumber } })}
@@ -292,6 +301,7 @@ export default function OrderTrackingScreen() {
 						<Text style={[styles.helpText, { color: T.text }]}>Get help with this order</Text>
 						<Ionicons name="chevron-forward" size={16} color={T.textMuted} />
 					</TouchableOpacity>
+					</TourTarget>
 				)}
 
 				{items.length > 0 && (
@@ -334,6 +344,7 @@ export default function OrderTrackingScreen() {
 				)}
 
 				{showPin && (
+					<TourTarget id="tracking.pin">
 					<View
 						style={[
 							styles.pinCard,
@@ -350,11 +361,13 @@ export default function OrderTrackingScreen() {
 							{deliveryPin!.split('').join('  ')}
 						</Text>
 						<Text style={[styles.pinHint, { color: T.textSec }]}>
-							Share this PIN with your rider only when your order arrives.
+							Share this PIN with your rider only when your order is in your hands.
 						</Text>
 					</View>
+					</TourTarget>
 				)}
 
+				<TourTarget id="tracking.rider">
 				{rider ? (
 					<View
 						style={[
@@ -440,6 +453,7 @@ export default function OrderTrackingScreen() {
 						</View>
 					)
 				)}
+				</TourTarget>
 			</ScrollView>
 
 			{done && (
