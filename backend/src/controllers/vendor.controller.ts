@@ -36,6 +36,7 @@ import { recordSearchMiss } from '../services/data/searchMiss';
 import { getVendorVocabulary } from '../config/vendorTerminology';
 import { actingVendorWhere } from '../middleware/vendorContext';
 import { branchBusinessName, syncBranchesWithParent } from '../services/branch.service';
+import { pushSubscriptionProblem } from '../services/webPushRules';
 
 // GET /vendors/commission-rates (public) — live tier rates for client display
 export const getPublicCommissionRates = catchAsync(async (_req: Request, res: Response) => {
@@ -905,9 +906,9 @@ export const markOrderViewed = catchAsync(async (req: AuthRequest, res: Response
 
 export const registerPushSubscription = catchAsync(async (req: AuthRequest, res: Response) => {
   const { endpoint, keys } = req.body as { endpoint: string; keys: { p256dh: string; auth: string } };
-  if (!endpoint || !keys?.p256dh || !keys?.auth) {
-    return apiResponse.error(res, 'endpoint and keys.p256dh/keys.auth are required.', 400);
-  }
+  // Only a real browser push service with well-formed keys: we POST to this address later.
+  const problem = pushSubscriptionProblem({ endpoint, keys });
+  if (problem) return apiResponse.error(res, problem, 400);
 
   await prisma.pushSubscription.upsert({
     where: { endpoint },
