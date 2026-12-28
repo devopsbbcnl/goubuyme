@@ -151,6 +151,10 @@ export default function RiderDocumentScreen() {
       Alert.alert('Required', 'Please enter your NIN.');
       return;
     }
+    if (!/^\d{11}$/.test(ninNumber.trim())) {
+      Alert.alert('Check your NIN', 'Your NIN must be exactly 11 digits.');
+      return;
+    }
     if (!guarantorName.trim()) {
       Alert.alert('Required', 'Please enter your guarantor\'s full name.');
       return;
@@ -175,16 +179,25 @@ export default function RiderDocumentScreen() {
         guarantorPhone: formattedGuarantorPhone || null,
         guarantorAddress: guarantorAddress.trim() || null,
       });
-      setExisting(prev => prev ? { ...prev, status: 'PENDING', reviewNote: null } : prev);
+      // Reload so a first submission locks the guarantor fields and shows as under review.
+      setNinImgUri('');
+      setSelfieUri('');
+      setVehicleImgUri('');
+      await fetchDoc();
       Alert.alert('Submitted', 'Your documents have been submitted for review.', [
         { text: 'OK', onPress: () => router.navigate('/(rider)/profile' as any) },
       ]);
-    } catch {
-      Alert.alert('Failed', 'Could not submit documents. Please try again.');
+    } catch (err: any) {
+      Alert.alert('Failed', err?.response?.data?.message ?? 'Could not submit documents. Please try again.');
     } finally {
       setSaving(false);
     }
   };
+
+  // Guarantor details can be typed until they are on record, then only support can change them.
+  const guarantorLocked = !!(existing?.guarantorName && existing.guarantorPhone && existing.guarantorAddress);
+  const guarantorColor = guarantorLocked ? T.textSec : T.text;
+  const guarantorOpacity = guarantorLocked ? 0.6 : 1;
 
   const statusMeta = existing ? STATUS_META[existing.status] : null;
   const busy = saving || uploadingNin || uploadingSelfie || uploadingVehicle;
@@ -247,7 +260,7 @@ export default function RiderDocumentScreen() {
             <Text style={[styles.label, { color: T.textSec }]}>NIN (National ID Number) *</Text>
             <TextInput
               value={ninNumber}
-              onChangeText={setNinNumber}
+              onChangeText={v => setNinNumber(v.replace(/\D/g, ''))}
               placeholder="11-digit NIN"
               placeholderTextColor={T.textMuted}
               keyboardType="numeric"
@@ -297,39 +310,52 @@ export default function RiderDocumentScreen() {
               Please tell your guarantor you are giving us their details. We use them only to check who delivers for GoBuyMe and to contact them if there is a serious problem. They can ask us what we hold at privacy@gobuyme.shop.
             </Text>
 
-            <View style={[styles.lockedBanner, { backgroundColor: T.surface2 ?? T.surface, borderColor: T.border }]}>
-              <Ionicons name="lock-closed" size={14} color={T.textMuted} style={{ marginTop: 1 }} />
-              <Text style={[styles.lockedText, { color: T.textSec }]}>
-                Guarantor details are locked after submission. Contact support to request an update.
-              </Text>
-            </View>
+            {guarantorLocked && (
+              <View style={[styles.lockedBanner, { backgroundColor: T.surface2 ?? T.surface, borderColor: T.border }]}>
+                <Ionicons name="lock-closed" size={14} color={T.textMuted} style={{ marginTop: 1 }} />
+                <Text style={[styles.lockedText, { color: T.textSec }]}>
+                  Guarantor details are locked after submission. Contact support to request an update.
+                </Text>
+              </View>
+            )}
 
-            <Text style={[styles.label, { color: T.textSec, marginTop: 14 }]}>Guarantor Full Name</Text>
+            <Text style={[styles.label, { color: T.textSec, marginTop: 14 }]}>Guarantor Full Name{guarantorLocked ? '' : ' *'}</Text>
             <TextInput
               value={guarantorName}
-              editable={false}
-              style={[styles.input, { backgroundColor: T.surface, borderColor: T.border, color: T.textSec, opacity: 0.6 }]}
+              onChangeText={setGuarantorName}
+              editable={!guarantorLocked}
+              placeholder="Full name"
+              placeholderTextColor={T.textMuted}
+              style={[styles.input, { backgroundColor: T.surface, borderColor: T.border, color: guarantorColor, opacity: guarantorOpacity }]}
             />
 
-            <Text style={[styles.label, { color: T.textSec, marginTop: 14 }]}>Guarantor Phone Number</Text>
-            <View style={[styles.phoneRow, { backgroundColor: T.surface, borderColor: T.border, opacity: 0.6 }]}>
+            <Text style={[styles.label, { color: T.textSec, marginTop: 14 }]}>Guarantor Phone Number{guarantorLocked ? '' : ' *'}</Text>
+            <View style={[styles.phoneRow, { backgroundColor: T.surface, borderColor: T.border, opacity: guarantorOpacity }]}>
               <View style={[styles.phonePrefix, { borderRightColor: T.border }]}>
                 <Text style={[styles.phonePrefixText, { color: T.textSec }]}>+234</Text>
               </View>
               <TextInput
                 value={guarantorPhone}
-                editable={false}
-                style={[styles.phoneInput, { color: T.textSec }]}
+                onChangeText={setGuarantorPhone}
+                editable={!guarantorLocked}
+                keyboardType="phone-pad"
+                maxLength={11}
+                placeholder="8031234567"
+                placeholderTextColor={T.textMuted}
+                style={[styles.phoneInput, { color: guarantorColor }]}
               />
             </View>
 
-            <Text style={[styles.label, { color: T.textSec, marginTop: 14 }]}>Guarantor Address</Text>
+            <Text style={[styles.label, { color: T.textSec, marginTop: 14 }]}>Guarantor Address{guarantorLocked ? '' : ' *'}</Text>
             <TextInput
               value={guarantorAddress}
-              editable={false}
+              onChangeText={setGuarantorAddress}
+              editable={!guarantorLocked}
               multiline
               numberOfLines={2}
-              style={[styles.textarea, { backgroundColor: T.surface, borderColor: T.border, color: T.textSec, opacity: 0.6 }]}
+              placeholder="Full address"
+              placeholderTextColor={T.textMuted}
+              style={[styles.textarea, { backgroundColor: T.surface, borderColor: T.border, color: guarantorColor, opacity: guarantorOpacity }]}
             />
 
             {/* Privacy */}

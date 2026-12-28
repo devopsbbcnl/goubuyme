@@ -8,6 +8,7 @@ import { Badge } from '@/components/ui/Badge';
 import { Modal } from '@/components/ui/Modal';
 import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal';
 import { AddRiderModal } from '@/components/rider/AddRiderModal';
+import { RiderEditForm } from '@/components/rider/RiderEditForm';
 import { Pagination } from '@/components/ui/Pagination';
 import { OtherRoles, OtherRole } from '@/components/ui/OtherRoles';
 import { api } from '@/lib/api';
@@ -71,6 +72,8 @@ export default function RidersPage() {
   const { theme: T } = useTheme();
   const { user } = useAuth();
   const canDelete = user?.role === 'SUPER_ADMIN';
+  const canEdit = canDelete || user?.role === 'OPERATIONS_ADMIN';
+  const [editing, setEditing] = useState(false);
   const [riders, setRiders] = useState<Rider[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -124,6 +127,7 @@ export default function RidersPage() {
   const openDetail = async (id: string) => {
     setDetailOpen(true);
     setDetail(null);
+    setEditing(false);
     setReviewNote('');
     setRejectedItem('');
     setDetailLoading(true);
@@ -135,6 +139,12 @@ export default function RidersPage() {
     } finally {
       setDetailLoading(false);
     }
+  };
+
+  const saved = async () => {
+    if (!detail) return;
+    refresh();
+    await openDetail(detail.id);
   };
 
   const reviewDocument = async (status: 'VERIFIED' | 'REJECTED') => {
@@ -364,7 +374,16 @@ export default function RidersPage() {
                 </div>
                 <OtherRoles roles={detail.otherRoles} />
               </div>
+              {canEdit && !editing && (
+                <div style={{ marginLeft: 'auto' }}>
+                  <ActionButton label="Edit details & documents" color={T.primary} textColor="#fff" onClick={() => setEditing(true)} />
+                </div>
+              )}
             </div>
+
+            {editing ? (
+              <RiderEditForm rider={detail} onCancel={() => setEditing(false)} onSaved={saved} />
+            ) : (<>
 
             {/* Stats row */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
@@ -417,7 +436,7 @@ export default function RidersPage() {
               ) : (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   <InfoGrid rows={[
-                    ['NIN Number', detail.document.ninNumber],
+                    ['NIN Number', detail.document.ninNumber || '—'],
                     ['Submitted', fmtDate(detail.document.createdAt)],
                     ['Last updated', fmtDate(detail.document.updatedAt)],
                     ...(detail.document.guarantorName ? [['Guarantor', detail.document.guarantorName] as [string, string]] : []),
@@ -526,6 +545,8 @@ export default function RidersPage() {
                 </div>
               )}
             </div>
+
+            </>)}
 
             {/* Account status actions */}
             <div style={{ borderTop: `1px solid ${T.border}`, paddingTop: 16 }}>

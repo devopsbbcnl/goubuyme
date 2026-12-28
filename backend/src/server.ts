@@ -53,6 +53,7 @@ import { startForecastJob } from './jobs/forecastJob';
 import { errorHandler } from './middleware/error.middleware';
 import { globalLimiter, publicSettingsLimiter } from './middleware/rateLimiter.middleware';
 import { maintenanceGuard } from './middleware/maintenance.middleware';
+import { trustedClientIp } from './middleware/clientIp';
 import { rootLimiter, ipBlocklistMiddleware } from './middleware/rateLimiter.middleware';
 import authRoutes from './routes/auth.routes';
 import vendorRoutes from './routes/vendor.routes';
@@ -136,6 +137,8 @@ setIO(io);
 // No-op (with a warning) when REDIS_URL is unset, e.g. single-instance dev.
 attachRedisAdapter(io);
 
+// First, so the blocklist, logs and every limiter see the visitor's IP, not the website server's.
+app.use(trustedClientIp);
 app.use(helmet());
 app.use(cors({ origin: allowedOrigins }));
 app.use(ipBlocklistMiddleware);

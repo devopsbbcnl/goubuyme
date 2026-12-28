@@ -1,6 +1,6 @@
 import prisma from '../config/db';
 import logger from '../utils/logger';
-import { blockIpAddress } from './ip-blocker.service';
+import { blockIpAddress, isAutoBlockExpired } from './ip-blocker.service';
 
 // Thresholds for auto-blocking
 const THRESHOLDS = {
@@ -20,7 +20,10 @@ export async function trackSuspiciousActivity(
   try {
     // Check if IP is already blocked
     const blocked = await prisma.blockedIP.findUnique({ where: { ip } });
-    if (blocked) return false;
+    if (blocked) {
+      if (!isAutoBlockExpired(blocked)) return false;
+      await prisma.blockedIP.delete({ where: { ip } });
+    }
 
     const now = new Date();
     const existing = await prisma.suspiciousActivity.findUnique({

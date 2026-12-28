@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { BACKEND, setSessionCookies } from '@/lib/serverAuth';
+import { clientIpHeaders } from '@/lib/clientIpHeaders';
 
 // Passes { email, password, mfaCode? } through. Without tokens (2FA code needed, or 2FA not set up
 // yet) the backend's answer goes back to the page as-is, so it can show the next step.
@@ -8,7 +9,7 @@ export async function POST(req: NextRequest) {
 
   const upstream = await fetch(`${BACKEND}/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...clientIpHeaders(req) },
     body: JSON.stringify(body),
   });
 

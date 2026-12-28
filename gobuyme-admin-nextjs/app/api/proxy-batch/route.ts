@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { BACKEND, getOrRefreshToken, setSessionCookies } from '@/lib/serverAuth';
+import { clientIpHeaders } from '@/lib/clientIpHeaders';
 
 // Runs several read-only (GET) backend calls in one function invocation. The layout polls
 // many endpoints every minute; sending them as one request keeps Netlify function usage low.
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
 
   const results = await Promise.all((paths as string[]).map(async (p) => {
     try {
-      const upstream = await fetch(`${BACKEND}${p}`, { headers: { Authorization: `Bearer ${token}` } });
+      const upstream = await fetch(`${BACKEND}${p}`, { headers: { Authorization: `Bearer ${token}`, ...clientIpHeaders(req) } });
       const data = await upstream.json().catch(() => null);
       return { status: upstream.status, data };
     } catch {

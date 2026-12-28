@@ -431,7 +431,9 @@ async function maybeEscalate(log: ErrorLogRow, cls: Classification): Promise<boo
   if (
     cls.severity === ErrorSeverity.CRITICAL &&
     cls.category === ErrorCategory.ATTACK &&
-    log.platform === 'BACKEND'
+    log.platform === 'BACKEND' &&
+    // A rate limit is often a real person; a permanent firewall block is for attack payloads.
+    log.source !== 'rate-limit'
   ) {
     const ip = (log.context as any)?.ip;
     if (ip && /^\d+\.\d+\.\d+\.\d+$/.test(ip)) {

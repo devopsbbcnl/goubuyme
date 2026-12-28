@@ -1999,6 +1999,7 @@ export const adminCreateRider = catchAsync(async (req: AuthRequest, res: Respons
   if (!name?.trim() || !email?.trim() || !password || !vehicleType?.trim()) {
     return apiResponse.error(res, 'Name, email, password, and vehicle type are required.', 400);
   }
+  if (ninNumber?.trim() && !/^\d{11}$/.test(ninNumber.trim())) return apiResponse.error(res, 'The NIN must be exactly 11 digits.', 400);
 
   const existing = await prisma.user.findFirst({ where: { email: { equals: email.trim(), mode: 'insensitive' } } });
   if (existing) return apiResponse.error(res, 'Email already registered.', 409);
@@ -2037,11 +2038,12 @@ export const adminCreateRider = catchAsync(async (req: AuthRequest, res: Respons
       },
     });
 
-    if (ninNumber?.trim()) {
+    // Keep whatever was collected, even before the rider has their NIN to hand.
+    if ([ninNumber, ninImg, riderSelfie, vehicleImg, guarantorName, guarantorPhone, guarantorAddress].some(v => v?.trim())) {
       await tx.riderDocument.create({
         data: {
           riderId: newRider.id,
-          ninNumber: encryptId(ninNumber),
+          ninNumber: ninNumber?.trim() ? encryptId(ninNumber.trim()) : '',
           ...(ninImg          ? { ninImageUrl: ninImg }                      : {}),
           ...(riderSelfie      ? { selfieUrl: riderSelfie }                   : {}),
           ...(vehicleImg       ? { vehicleImageUrl: vehicleImg }              : {}),
