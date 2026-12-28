@@ -28,11 +28,21 @@ export const CUSTOMER_CATEGORIES: TicketCategory[] = [
   'RIDER_CONDUCT', 'VENDOR_ISSUE', 'ACCOUNT', 'APP_BUG', 'OTHER',
 ];
 
+export type HelpRole = "customer" | "vendor" | "rider" | "logistics_company";
+
+/** Ticket categories that make sense for each kind of user, most common first. */
+export const CATEGORIES_FOR_ROLE: Record<HelpRole, TicketCategory[]> = {
+  customer: CUSTOMER_CATEGORIES,
+  vendor: ["ORDER_ISSUE", "PAYMENT", "RIDER_CONDUCT", "ACCOUNT", "APP_BUG", "OTHER"],
+  rider: ["ORDER_ISSUE", "PAYMENT", "VENDOR_ISSUE", "ACCOUNT", "APP_BUG", "OTHER"],
+  logistics_company: ["ORDER_ISSUE", "PAYMENT", "VENDOR_ISSUE", "ACCOUNT", "APP_BUG", "OTHER"],
+};
+
 export const CATEGORY_LABEL: Record<TicketCategory, string> = {
   ORDER_ISSUE: 'Problem with an order',
   MISSING_ITEM: 'Missing or wrong item',
   LATE_DELIVERY: 'Late delivery',
-  PAYMENT: 'Payment',
+  PAYMENT: 'Payment or payout',
   REFUND: 'Refund',
   ACCOUNT: 'My account',
   RIDER_CONDUCT: 'Rider behaviour',
@@ -56,13 +66,6 @@ export const STATUS_BADGE: Record<TicketStatus, string> = {
   RESOLVED: 'badge-success',
   CLOSED: 'badge-neutral',
 };
-
-export const FAQS = [
-  { q: 'Where is my order?', a: 'Open My Orders and select the active order to see its live status and your rider\'s details.' },
-  { q: 'Can I cancel my order?', a: 'You can cancel for a short time after ordering, until the vendor accepts it. Use Cancel Order on the order page.' },
-  { q: 'Something was missing or wrong', a: 'Open the order and choose "Get help with this order". Tell us what happened and we\'ll make it right, usually with store credit.' },
-  { q: 'How do refunds and store credit work?', a: 'Approved refunds are added as GoBuyMe store credit, which is applied automatically on your next order.' },
-];
 
 export const timeAgo = (iso: string) => {
   const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);

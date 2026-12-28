@@ -49,6 +49,7 @@ const NAV_SECTIONS: NavSection[] = [
   { key: 'crm', title: 'CRM & Marketing', items: [
     { href: '/crm',        label: 'CRM Overview',  icon: '🧩', pendingKey: null, exact: true },
     { href: '/crm/inbox',  label: 'Support Inbox', icon: '🎧', pendingKey: 'tickets' },
+    { href: '/help-centre', label: 'Help Centre', icon: '📚', pendingKey: null },
     { href: '/crm/tasks',  label: 'Tasks',         icon: '✅', pendingKey: 'tasks' },
     { href: '/crm/profiles', label: 'CRM Profiles', icon: '🧭', pendingKey: null },
     { href: '/crm/pipeline', label: 'Pipeline',   icon: '🤝', pendingKey: null, minRole: 'OPERATIONS_ADMIN' },

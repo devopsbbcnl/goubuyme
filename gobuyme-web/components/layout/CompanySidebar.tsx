@@ -12,6 +12,7 @@ const NAV = [
   { href: '/company/deliveries', icon: '📦', label: 'Deliveries' },
   { href: '/company/payouts', icon: '💸', label: 'Payouts' },
   { href: '/company/account', icon: '🏢', label: 'Company' },
+  { href: '/help', icon: '❓', label: 'Help' },
 ];
 
 interface SidebarProps { isOpen?: boolean; onClose?: () => void; }

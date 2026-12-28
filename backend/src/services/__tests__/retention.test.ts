@@ -3,7 +3,7 @@ import { retentionWindows, cutoff } from '../retention.service';
 describe('retentionWindows', () => {
   it('uses the documented defaults', () => {
     expect(retentionWindows({})).toEqual({
-      errorLogDays: 90, chatDays: 90, notificationDays: 180, rejectedKycDays: 30, orderAddressDays: 0,
+      errorLogDays: 90, chatDays: 90, notificationDays: 180, rejectedKycDays: 30, helpLogDays: 90, orderAddressDays: 0,
     });
   });
   it('accepts overrides', () => {

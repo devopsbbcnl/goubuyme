@@ -20,6 +20,7 @@ const NAV = [
   { href: '/vendor/profile', icon: '🏪', label: 'Store Profile' },
   { href: '/vendor/branches', icon: '📍', label: 'Locations' },
   { href: '/vendor/settings', icon: '⚙️', label: 'Settings' },
+  { href: '/help', icon: '❓', label: 'Help' },
 ];
 
 // Areas that belong to the business owner. A branch manager's login does not get them (the server
