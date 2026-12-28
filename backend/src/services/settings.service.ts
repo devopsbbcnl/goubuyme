@@ -13,6 +13,7 @@ export const DEFAULT_PLATFORM_SETTINGS = {
   cancellationWindowMinutes: parseInt(process.env.CANCELLATION_WINDOW_MINUTES || '10', 10),
   customerCancellationWindowMinutes: parseInt(process.env.CUSTOMER_CANCELLATION_WINDOW_MINUTES || '2', 10),
   maintenanceMode: false,
+  helpAskEnabled: false,
   tier1CommissionPercent: parseFloat(process.env.COMMISSION_TIER_1_RATE || '0.03') * 100,
   tier2CommissionPercent: parseFloat(process.env.COMMISSION_TIER_2_RATE || '0.075') * 100,
   minAppVersion: '1.0.0',
@@ -43,6 +44,7 @@ export type PlatformSettingsPatch = Partial<{
   cancellationWindowMinutes: number;
   customerCancellationWindowMinutes: number;
   maintenanceMode: boolean;
+  helpAskEnabled: boolean;
   tier1CommissionPercent: number;
   tier2CommissionPercent: number;
   minAppVersion: string;

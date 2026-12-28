@@ -8,7 +8,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '@/context/ThemeContext';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/api';
-import { FAQ_FOR_ROLE, STATUS_LABEL, TicketSummary, timeAgo } from './helpShared';
+import { STATUS_LABEL, TicketSummary, timeAgo } from './helpShared';
+import HelpArticles from './HelpArticles';
 
 export default function HelpCenterScreen() {
   const { theme: T } = useTheme();
@@ -17,8 +18,8 @@ export default function HelpCenterScreen() {
   const [tickets, setTickets] = useState<TicketSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [reloads, setReloads] = useState(0);
   const [failed, setFailed] = useState(false);
-  const [openFaq, setOpenFaq] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -36,7 +37,6 @@ export default function HelpCenterScreen() {
   // Refresh whenever the screen regains focus, e.g. after opening a ticket or creating one.
   useFocusEffect(useCallback(() => { load(); }, [load]));
 
-  const faqs = FAQ_FOR_ROLE[role ?? 'customer'];
   const statusColor = (s: TicketSummary['status']) =>
     s === 'RESOLVED' || s === 'CLOSED' ? T.success : s === 'PENDING_REQUESTER' ? T.warning : T.info;
 
@@ -50,8 +50,9 @@ export default function HelpCenterScreen() {
       </View>
 
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={{ padding: 16, paddingBottom: insets.bottom + 32, gap: 16 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); load(); }} tintColor={T.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); setReloads((n) => n + 1); load(); }} tintColor={T.primary} />}
       >
         <TouchableOpacity
           activeOpacity={0.85}
@@ -65,6 +66,8 @@ export default function HelpCenterScreen() {
           </View>
           <Ionicons name="chevron-forward" size={18} color="#fff" />
         </TouchableOpacity>
+
+        <HelpArticles role={role} reloadKey={reloads} />
 
         <View>
           <Text style={[styles.section, { color: T.textSec }]}>MY REQUESTS</Text>
@@ -105,25 +108,6 @@ export default function HelpCenterScreen() {
           )}
         </View>
 
-        <View>
-          <Text style={[styles.section, { color: T.textSec }]}>COMMON QUESTIONS</Text>
-          <View style={[styles.list, { backgroundColor: T.surface, borderColor: T.border }]}>
-            {faqs.map((f, i) => (
-              <TouchableOpacity
-                key={f.q}
-                activeOpacity={0.75}
-                onPress={() => setOpenFaq(openFaq === i ? null : i)}
-                style={[styles.faq, i < faqs.length - 1 && { borderBottomWidth: 1, borderBottomColor: T.border }]}
-              >
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={[styles.rowTitle, { color: T.text, flex: 1 }]}>{f.q}</Text>
-                  <Ionicons name={openFaq === i ? 'chevron-up' : 'chevron-down'} size={16} color={T.textMuted} />
-                </View>
-                {openFaq === i && <Text style={{ color: T.textSec, fontSize: 13, lineHeight: 19, marginTop: 8 }}>{f.a}</Text>}
-              </TouchableOpacity>
-            ))}
-          </View>
-        </View>
       </ScrollView>
     </View>
   );
@@ -142,5 +126,4 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 14, fontWeight: '600', flexShrink: 1 },
   dot: { width: 8, height: 8, borderRadius: 4 },
   status: { fontSize: 12, fontWeight: '700' },
-  faq: { paddingHorizontal: 14, paddingVertical: 14 },
 });

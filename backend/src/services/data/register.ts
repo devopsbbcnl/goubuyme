@@ -82,6 +82,7 @@ export const REGISTER: RegisterDomain[] = [
       c('App opens, screens, vendor views', 'app_events', 'Only for people who allow analytics'),
       c('Searches (that one happened)', 'app_events search_performed', 'No search text'),
       c('Cart and checkout steps', 'app_events item_added_to_cart, checkout_started'),
+      c('Help centre searches and assistant questions', 'help_searches, help_questions', 'No account; emails and phone numbers dropped; deleted after 90 days'),
       c('What people searched for and could not find', 'search_misses', 'Only searches with no results; no account; not for people with analytics off; emails/phones/links dropped'),
       m('Item views', 'Only vendor views are tracked', 'later'),
     ],

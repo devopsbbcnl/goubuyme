@@ -69,7 +69,7 @@ On our website, Meta and Google advertising measurement cookies load only if you
 	},
 	{
 		title: '5. Automated tools and AI',
-		body: `We use an AI service (Anthropic) to help our team: it reads new support tickets and suggests a category, a summary and a draft reply, and it helps analyse technical error reports. For tickets we send only what is needed (your message, your first name and role, and basic facts about the order such as items, amounts and status). We remove phone numbers, email addresses and similar details from error reports before they are analysed. A member of staff approves every reply and every credit; no decision about you is made solely by an automated tool.`,
+		body: `We use an AI service (Anthropic) to help our team: it reads new support tickets and suggests a category, a summary and a draft reply, and it helps analyse technical error reports. For tickets we send only what is needed (your message, your first name and role, and basic facts about the order such as items, amounts and status). We remove phone numbers, email addresses and similar details from error reports before they are analysed. A member of staff approves every reply and every credit; no decision about you is made solely by an automated tool. If you use Ask in the help centre, your question and our help articles are sent to the AI service to write an answer. We remove email addresses and phone numbers first, and we do not send your account or order details. We keep help searches and questions, without your name or account, for 90 days.`,
 	},
 	{
 		title: '6. Who we share data with',

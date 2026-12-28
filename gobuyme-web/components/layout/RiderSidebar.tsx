@@ -15,6 +15,7 @@ const NAV = [
   { href: '/rider/earnings', icon: '💰', label: 'Earnings' },
   { href: '/rider/documents', icon: '📄', label: 'Documents' },
   { href: '/rider/profile', icon: '👤', label: 'Profile' },
+  { href: '/help', icon: '❓', label: 'Help' },
 ];
 
 interface SidebarProps { isOpen?: boolean; onClose?: () => void; }

@@ -10,11 +10,27 @@ const APP_VERSION = Constants.expoConfig?.version ?? '1.0.0';
 
 const CHANGELOG = [
   {
-    version: '1.0.8',
+    version: '1.0.9',
     date: 'December 2026',
     tag: 'Latest',
     tagColor: '#1A9E5F',
     tagBg: '#1A9E5F18',
+    items: [
+      'Help articles you can search, and Ask for quick answers where it is switched on',
+      'Short screen guides and built-in help for vendors, riders and customers',
+      'Vendors: clearer set-up of drinks and choices on menu items',
+      'Live arrival times while a delivery is on the way',
+      'Logistics companies: add your bank account and see fleet payouts',
+      'Fixed: riders can fill in guarantor details when first sending documents',
+      'Fixed: fewer "too many requests" errors during normal use',
+    ],
+  },
+  {
+    version: '1.0.8',
+    date: 'December 2026',
+    tag: 'Earlier',
+    tagColor: '#A0A0A0',
+    tagBg: '#A0A0A018',
     items: [
       'A festive app icon for the Christmas season',
       'A quick guided tour of the app the first time you open it; replay it any time from Settings',

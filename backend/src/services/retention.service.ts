@@ -16,6 +16,8 @@ export interface RetentionWindows {
   chatDays: number;
   notificationDays: number;
   rejectedKycDays: number;
+  /** Help centre searches and questions (no account on them). */
+  helpLogDays: number;
   /** 0 = keep (off). When on, delivery addresses on old orders are blanked. */
   orderAddressDays: number;
 }
@@ -32,6 +34,7 @@ export function retentionWindows(env: NodeJS.ProcessEnv = process.env): Retentio
     chatDays: read('CHAT_RETENTION_DAYS', 90, 14, env),
     notificationDays: read('NOTIFICATION_RETENTION_DAYS', 180, 30, env),
     rejectedKycDays: read('REJECTED_KYC_RETENTION_DAYS', 30, 7, env),
+    helpLogDays: read('HELP_LOG_RETENTION_DAYS', 90, 30, env),
     orderAddressDays: Number.isNaN(addr) || addr < 180 ? 0 : addr,
   };
 }
@@ -44,12 +47,17 @@ export interface RetentionResult {
   notifications: number;
   rejectedKycDocuments: number;
   orderAddresses: number;
+  helpLogs: number;
 }
 
 export async function runRetentionSweep(now = new Date(), windows = retentionWindows()): Promise<RetentionResult> {
   const errorLogs = (await prisma.errorLog.deleteMany({ where: { createdAt: { lt: cutoff(now, windows.errorLogDays) } } })).count;
   const chatMessages = (await prisma.message.deleteMany({ where: { createdAt: { lt: cutoff(now, windows.chatDays) } } })).count;
   const notifications = (await prisma.notification.deleteMany({ where: { createdAt: { lt: cutoff(now, windows.notificationDays) } } })).count;
+
+  const helpBefore = { createdAt: { lt: cutoff(now, windows.helpLogDays) } };
+  const helpLogs = (await prisma.helpSearch.deleteMany({ where: helpBefore })).count
+    + (await prisma.helpQuestion.deleteMany({ where: helpBefore })).count;
 
   // Identity documents that were rejected and never fixed: delete the record and the photos.
   const kycCutoff = cutoff(now, windows.rejectedKycDays);
@@ -70,5 +78,5 @@ export async function runRetentionSweep(now = new Date(), windows = retentionWin
     })).count;
   }
 
-  return { errorLogs, chatMessages, notifications, rejectedKycDocuments: riderDocs.length + vendorDocs.length, orderAddresses };
+  return { errorLogs, chatMessages, notifications, rejectedKycDocuments: riderDocs.length + vendorDocs.length, orderAddresses, helpLogs };
 }

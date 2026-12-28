@@ -316,3 +316,7 @@ export const ipBlocklistMiddleware = (req: Request, res: Response, next: NextFun
   }
   next();
 };
+
+// Help centre: each question to the assistant costs money, and feedback is a public write.
+export const helpAskLimiter = limiter('rl:help-ask:', 'Too many questions. Please wait a few minutes, or contact support.', { max: 12, keyGenerator: userOrIpKey });
+export const helpFeedbackLimiter = limiter('rl:help-feedback:', 'Too many requests. Please try again later.', { max: 30, keyGenerator: userOrIpKey });

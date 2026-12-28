@@ -55,6 +55,8 @@ import { globalLimiter, publicSettingsLimiter } from './middleware/rateLimiter.m
 import { maintenanceGuard } from './middleware/maintenance.middleware';
 import { trustedClientIp } from './middleware/clientIp';
 import { rootLimiter, ipBlocklistMiddleware } from './middleware/rateLimiter.middleware';
+import helpRoutes from './routes/help.routes';
+import adminHelpRoutes from './routes/adminHelp.routes';
 import authRoutes from './routes/auth.routes';
 import vendorRoutes from './routes/vendor.routes';
 import customerRoutes from './routes/customer.routes';
@@ -215,6 +217,7 @@ app.use('/api/v1/admin/crm', crmRoutes);
 app.use('/api/v1/admin/data', dataIntelRoutes);
 app.use('/api/v1/admin/market', marketRoutes);
 app.use('/api/v1/admin/forecasts', forecastRoutes);
+app.use('/api/v1/admin/help', adminHelpRoutes);
 app.use('/api/v1/webhooks/smois', smoisWebhookRoutes);
 app.use('/api/v1/admin/smois', smoisRoutes);
 app.use('/api/v1/admin/pwm', pwmRoutes);
@@ -228,6 +231,7 @@ app.use('/api/v1/support', supportRoutes);
 app.use('/api/v1/messages', messageRoutes);
 app.use('/api/v1/geocode', geocodeRoutes);
 app.use('/api/v1/tours', tourRoutes);
+app.use('/api/v1/help', helpRoutes);
 app.use('/api/v1/errors', errorLogRoutes);
 
 app.get('/health', cors({ origin: '*' }), async (_req, res) => {

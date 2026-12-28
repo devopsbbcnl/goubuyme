@@ -342,6 +342,14 @@ Owner decision 2026-12-25. A logistics company owns the payout account for its w
 - Company endpoints: `GET/POST /company/me/payout-account` (POST needs MFA when enabled), `GET /company/me/payouts?days=` (owed, paid, per-rider totals, history). Riders see where they are paid via `payoutVia` on `/riders/me/stats` and `/riders/me/earnings`.
 - Apps: mobile company tab `(company)/payouts` (`components/payout/BankAccountForm.tsx`), web `/company/payouts` (shared `PayoutAccountForm`), admin Payouts shows "Company" rows (`c_<id>`), admin Companies shows the masked account and amount waiting.
 
+## Help centre (knowledge base) + Ask assistant
+
+Built 2026-12-28, ported from 4FG Monitor.
+- **Backend:** `HelpArticle`, `HelpSearch`, `HelpQuestion` (migration `20261228100000_help_centre`); pure rules `services/help/rules.ts` (body format: `## `, `- `, `1. `, `**bold**`, nothing else); starter articles `services/help/content.ts`, inserted once per slug and never overwritten, so **edit live wording in admin, not in the seed**. Public API `/api/v1/help` (list, search, article, feedback, `POST /ask`); staff `/api/v1/admin/help` (all admin roles read, OPERATIONS writes, SUPER_ADMIN switches Ask; audited). Tests `services/__tests__/help.test.ts`.
+- **Ask** (`services/help/ask.service.ts`): answers only from published articles, `claude-haiku-5-5` with thinking off, off until `PlatformSetting.helpAskEnabled`; `HELP_AI_ENABLED=false` forces it off; `HELP_ASK_DAILY_CAP` (500). When off, over the cap or failing, it shows matching articles instead. Never send account or order data to it.
+- **Apps:** web `app/(shop)/help/` (public, every role), mobile `screens/help/`, admin `/help-centre`.
+- When a feature or rule changes, update the affected help article.
+
 ## Security notes
 
 - All routes use Helmet + CORS

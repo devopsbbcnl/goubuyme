@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import api from '@/services/api';
-import { CATEGORY_LABEL, CUSTOMER_CATEGORIES, TicketCategory, errorMessage } from '../helpShared';
+import { CATEGORY_LABEL, CATEGORIES_FOR_ROLE, TicketCategory, errorMessage } from '../helpShared';
 
 export default function NewTicketPage() {
   return (
@@ -67,7 +67,7 @@ function NewTicketForm() {
           <div className="form-group">
             <span className="label">What do you need help with?</span>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {CUSTOMER_CATEGORIES.map(c => (
+              {CATEGORIES_FOR_ROLE[user.role ?? 'customer'].map(c => (
                 <button
                   type="button"
                   key={c}
