@@ -206,11 +206,14 @@ export default function RiderDocumentScreen() {
     if (!existing) return true; // first-time submission — always allow
     return (
       ninNumber.trim() !== existing.ninNumber ||
+      guarantorName !== (existing.guarantorName ?? '') ||
+      guarantorPhone !== phoneToDisplay(existing.guarantorPhone ?? '') ||
+      guarantorAddress !== (existing.guarantorAddress ?? '') ||
       ninImgUri !== '' ||
       selfieUri !== '' ||
       vehicleImgUri !== ''
     );
-  }, [existing, ninNumber, ninImgUri, selfieUri, vehicleImgUri]);
+  }, [existing, ninNumber, guarantorName, guarantorPhone, guarantorAddress, ninImgUri, selfieUri, vehicleImgUri]);
 
   return (
     <KeyboardAvoidingWrapper>
