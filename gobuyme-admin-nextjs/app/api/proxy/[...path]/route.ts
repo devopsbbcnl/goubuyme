@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 import { BACKEND, getOrRefreshToken, setSessionCookies } from '@/lib/serverAuth';
+import { clientIpHeaders } from '@/lib/clientIpHeaders';
 
 async function proxyRequest(req: NextRequest, pathSegments: string[]) {
   const tokenResult = await getOrRefreshToken(req);
@@ -19,6 +20,7 @@ async function proxyRequest(req: NextRequest, pathSegments: string[]) {
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
+      ...clientIpHeaders(req),
     },
     ...(body !== undefined ? { body } : {}),
   });

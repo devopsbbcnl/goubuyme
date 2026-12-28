@@ -1,5 +1,7 @@
 import { redactUrl } from '../utils/redact';
-import rateLimit from 'express-rate-limit';
+import { createHash } from 'crypto';
+import jwt from 'jsonwebtoken';
+import rateLimit, { Options } from 'express-rate-limit';
 import { RedisStore } from 'rate-limit-redis';
 import Redis from 'ioredis';
 import { Request, Response, NextFunction } from 'express';
@@ -76,19 +78,24 @@ const shouldPersistRateLimitLog = async (key: string): Promise<boolean> => {
 // every limiter below builds its response from the same message it used to pass via
 // `message`. This is what makes 429s show up in the admin Error Logs page instead of
 // only ever being visible by SSHing into the VPS and grepping the winston log.
-const rateLimitHandler = (message: string) => async (req: Request, res: Response) => {
+// `listIp` puts the caller's IP on the admin Security list. Only for password guessing and scanners:
+// an ordinary limit is usually a real person on a busy screen or a shared mobile-network IP.
+const rateLimitHandler = (message: string, { listIp = false } = {}) => async (req: Request, res: Response) => {
   logger.warn('Rate limit exceeded', { path: req.originalUrl, ip: req.ip });
   try {
-    // Auto-block IPs with repeated rate limit violations
-    const { trackSuspiciousActivity } = await import('../services/auto-blocker.service');
-    const isBlocked = await trackSuspiciousActivity(req.ip || '', 'rate_limit', {
-      path: req.originalUrl,
-      userAgent: req.headers['user-agent'],
-    });
-
     // Scanner traffic against a path we don't serve: rate-limit it (the 429 below
     // still fires) but don't persist a row or spin up analysis for it.
     const servedPath = SERVED_PATH.test((req.path || req.originalUrl || '').toLowerCase());
+
+    let isBlocked = false;
+    if (listIp || !servedPath) {
+      const { trackSuspiciousActivity } = await import('../services/auto-blocker.service');
+      isBlocked = await trackSuspiciousActivity(req.ip || '', 'rate_limit', {
+        path: req.originalUrl,
+        userAgent: req.headers['user-agent'],
+      });
+    }
+
     if (servedPath && await shouldPersistRateLimitLog(`${req.ip}:${req.originalUrl}`)) {
       const created = await prisma.errorLog.create({
         data: {
@@ -113,25 +120,76 @@ const rateLimitHandler = (message: string) => async (req: Request, res: Response
   res.status(429).json({ status: 'error', message });
 };
 
-export const globalLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  standardHeaders: true,
-  legacyHeaders: false,
-  store: sharedStore('rl:global:'),
-  skip: skipOutsideProduction,
-  handler: rateLimitHandler('Too many requests. Please try again later.'),
+const WINDOW_15_MIN = 15 * 60 * 1000;
+
+/**
+ * The signed-in user behind a request, from a token that verifies. These limiters run before
+ * verifyToken, and an unverified id would let anyone mint a fresh allowance per request.
+ */
+export const signedInUserId = (req: Request): string | null => {
+  const header = req.headers.authorization;
+  if (!header?.startsWith('Bearer ')) return null;
+  try {
+    const decoded = jwt.verify(header.slice(7), process.env.JWT_ACCESS_SECRET as string, { algorithms: ['HS256'] }) as { userId?: string };
+    return decoded.userId ?? null;
+  } catch {
+    return null;
+  }
+};
+
+export const userOrIpKey = (req: Request): string => {
+  const userId = signedInUserId(req);
+  return userId ? `user:${userId}` : `ip:${req.ip}`;
+};
+
+const limiter = (prefix: string, message: string, options: Partial<Options>, listIp = false) =>
+  rateLimit({
+    windowMs: WINDOW_15_MIN,
+    standardHeaders: true,
+    legacyHeaders: false,
+    store: sharedStore(prefix),
+    skip: skipOutsideProduction,
+    handler: rateLimitHandler(message, { listIp }),
+    ...options,
+  });
+
+// Signed-in people each get their own allowance (the rider delivery screen alone polls 180 times in
+// 15 minutes). Guests share one per IP, and several real people can sit behind one mobile-network IP.
+export const GLOBAL_MAX_SIGNED_IN = 600;
+export const GLOBAL_MAX_GUEST = 300;
+
+export const globalLimiter = limiter('rl:global:', 'Too many requests. Please try again later.', {
+  max: (req) => (signedInUserId(req) ? GLOBAL_MAX_SIGNED_IN : GLOBAL_MAX_GUEST),
+  keyGenerator: userOrIpKey,
 });
 
-export const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  standardHeaders: true,
-  legacyHeaders: false,
-  store: sharedStore('rl:auth:'),
-  skip: skipOutsideProduction,
-  handler: rateLimitHandler('Too many auth attempts. Please try again later.'),
-});
+const AUTH_MESSAGE = 'Too many auth attempts. Please try again later.';
+export const AUTH_MAX_PER_ACCOUNT = 10;
+export const AUTH_MAX_PER_IP = 50;
+
+/** The account a sign-in style request is about. Hashed so addresses are not stored in Redis keys. */
+const accountOf = (req: Request): string => {
+  const value = String(req.body?.email ?? req.body?.userId ?? '').trim().toLowerCase();
+  return value ? createHash('sha1').update(value).digest('hex') : '';
+};
+const accountKey = (req: Request) => `${req.ip}:${accountOf(req)}`;
+// Google, Apple and setup-link requests name no account; the per-IP ceiling covers them.
+const skipWithoutAccount = (req: Request) => skipOutsideProduction() || !accountOf(req);
+
+// Password and code checks: only failures count, so signing in normally is never throttled.
+export const credentialLimiters = [
+  limiter('rl:cred-account:', AUTH_MESSAGE, { max: AUTH_MAX_PER_ACCOUNT, keyGenerator: accountKey, skip: skipWithoutAccount, skipSuccessfulRequests: true }, true),
+  limiter('rl:cred-ip:', AUTH_MESSAGE, { max: AUTH_MAX_PER_IP, skipSuccessfulRequests: true }, true),
+];
+
+// Sign-up and requests that send an email or SMS: every one counts, because each can cost money.
+export const messageLimiters = [
+  limiter('rl:msg-account:', AUTH_MESSAGE, { max: AUTH_MAX_PER_ACCOUNT, keyGenerator: accountKey, skip: skipWithoutAccount }),
+  limiter('rl:msg-ip:', AUTH_MESSAGE, { max: AUTH_MAX_PER_IP }),
+];
+
+/** Signed-in actions worth capping (adding a role, exporting data, texting a phone code). */
+export const accountActionLimiter = limiter('rl:account:', 'Too many requests. Please try again later.', { max: 10, keyGenerator: userOrIpKey });
 
 /** Upload tickets: per signed-in person (falls back to IP), generous enough for a menu full of photos. */
 export const uploadLimiter = rateLimit({
@@ -176,7 +234,8 @@ export const locationLimiter = rateLimit({
 // tighter than globalLimiter as a courtesy limit on the self-hosted Nominatim/OSRM instances.
 export const geocodeLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 60,
+  max: (req) => (signedInUserId(req) ? 120 : 60),
+  keyGenerator: userOrIpKey,
   standardHeaders: true,
   legacyHeaders: false,
   store: sharedStore('rl:geocode:'),

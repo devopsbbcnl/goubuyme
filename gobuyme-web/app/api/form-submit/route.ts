@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Resend } from 'resend';
+import { clientIpHeaders } from '@/lib/clientIpHeaders';
 
 // Ported from gobuy-shine-sparkle netlify/functions/form-submit.mjs.
 // ALLOWED_FORMS must stay in sync with SiteFormId in marketing/lib/submitSiteForm.ts.
@@ -46,7 +47,7 @@ const LEAD_FORMS: Record<string, 'VENDOR' | 'RIDER'> = {
   'riders-signup': 'RIDER',
 };
 
-async function forwardToPipeline(formId: string, fields: Record<string, string>) {
+async function forwardToPipeline(formId: string, fields: Record<string, string>, ipHeaders: Record<string, string>) {
   const type = LEAD_FORMS[formId];
   const secret = process.env.LEADS_INBOUND_SECRET?.trim();
   const backend = (process.env.BACKEND_API_URL ?? process.env.NEXT_PUBLIC_API_URL)?.trim();
@@ -54,7 +55,7 @@ async function forwardToPipeline(formId: string, fields: Record<string, string>)
   try {
     const res = await fetch(`${backend}/leads/inbound`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-leads-secret': secret },
+      headers: { 'Content-Type': 'application/json', 'x-leads-secret': secret, ...ipHeaders },
       body: JSON.stringify({
         type,
         form: formId,
@@ -148,7 +149,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Failed to send message' }, { status: 502 });
     }
 
-    await forwardToPipeline(formId, flat);
+    await forwardToPipeline(formId, flat, clientIpHeaders(req));
     return NextResponse.json({ ok: true });
   } catch (e) {
     console.error('form-submit:', e);

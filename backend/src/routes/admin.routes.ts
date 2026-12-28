@@ -74,6 +74,7 @@ import {
   deleteSurgeEvent,
   simulatePricing,
 } from '../controllers/pricing.controller';
+import { adminUpdateRider, adminSaveRiderDocument } from '../controllers/adminRiderEdit.controller';
 import { listBlockedIps, blockIpManually, unblockIpManually } from '../controllers/admin.controller';
 import { verifyToken } from '../middleware/auth.middleware';
 import { requireRole } from '../middleware/role.middleware';
@@ -132,6 +133,8 @@ router.get('/riders',                        ...readAuth, getAdminRiders);
 router.post('/riders/create',                ...opsAuth,  adminCreateRider);
 router.post('/kyc/reveal',                   ...opsAuth,  revealKycNumber);
 router.get('/riders/:id',                    ...readAuth, getAdminRiderDetail);
+router.patch('/riders/:id',                  ...opsAuth,  adminUpdateRider);
+router.patch('/riders/:id/document',         ...opsAuth,  adminSaveRiderDocument);
 router.patch('/riders/:id/status',           ...opsAuth,  updateRiderStatus);
 router.patch('/riders/:id/document/status',  ...opsAuth,  updateRiderDocumentStatus);
 router.delete('/riders/:id',                 ...superAdminAuth, deleteRider);

@@ -118,6 +118,7 @@ export default function RiderSetupPage() {
 
   const handleSubmit = async () => {
     if (!ninNumber.trim()) { setSaveError('Please enter your NIN.'); return; }
+    if (!/^\d{11}$/.test(ninNumber.trim())) { setSaveError('Your NIN must be exactly 11 digits.'); return; }
     // A chosen image that never finished uploading would otherwise be silently dropped on submit.
     const notUploaded = ([['NIN slip', ninImgPreview, ninImgUrl], ['selfie', selfiePreview, selfieUrl], ['vehicle photo', vehicleImgPreview, vehicleImgUrl]] as [string, string, string][])
       .find(([, preview, url]) => preview && !url);

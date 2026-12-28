@@ -36,15 +36,20 @@ const STEP_LABELS: Record<string, string> = {
 
 const PING_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5000/api/v1') + '/settings/public';
 
-function PasswordRules({ password }: { password: string }) {
-  if (!password) return null;
-  const rules = [
+// The same rules the backend enforces, so a weak password is caught here and not by a rejected request.
+function passwordRules(password: string) {
+  return [
     { label: 'At least 8 characters', met: password.length >= 8 },
     { label: 'Uppercase letter', met: /[A-Z]/.test(password) },
     { label: 'Lowercase letter', met: /[a-z]/.test(password) },
     { label: 'Number', met: /[0-9]/.test(password) },
     { label: 'Symbol', met: /[^A-Za-z0-9]/.test(password) },
   ];
+}
+
+function PasswordRules({ password }: { password: string }) {
+  if (!password) return null;
+  const rules = passwordRules(password);
   return (
     <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 4 }}>
       {rules.map(({ label, met }) => (
@@ -175,6 +180,7 @@ function RegisterContent() {
     e.preventDefault();
     if (currentStep !== 'security') { goNext(); return; }
 
+    if (passwordRules(form.password).some(rule => !rule.met)) { setErr('Your password must meet all the rules shown below it.'); return; }
     if (form.password !== form.confirm) { setErr('Passwords do not match.'); return; }
     if (!adult) { setErr('You must be 18 or older to create a GoBuyMe account.'); return; }
     if (!agreed) { setErr('You must agree to the Terms of Service and Privacy Policy.'); return; }

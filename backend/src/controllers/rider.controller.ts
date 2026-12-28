@@ -693,6 +693,7 @@ export const submitRiderDocument = catchAsync(async (req: AuthRequest, res: Resp
   } = req.body;
 
   if (!ninNumber?.trim()) return apiResponse.error(res, 'NIN number is required.', 400);
+  if (!/^\d{11}$/.test(ninNumber.trim())) return apiResponse.error(res, 'Your NIN must be exactly 11 digits.', 400);
   if (!guarantorName?.trim()) return apiResponse.error(res, 'Guarantor full name is required.', 400);
   if (!guarantorPhone?.trim()) return apiResponse.error(res, 'Guarantor phone number is required.', 400);
   if (!guarantorAddress?.trim()) return apiResponse.error(res, 'Guarantor address is required.', 400);
@@ -702,9 +703,15 @@ export const submitRiderDocument = catchAsync(async (req: AuthRequest, res: Resp
 
   // Only our own private uploads (or already-stored legacy links) are accepted; signed links are stripped back to canonical.
   const uid = req.user!.userId;
-  const ninImg = canonicalKycUrl(ninImageUrl, uid);
-  const selfie = canonicalKycUrl(selfieUrl, uid);
-  const vehicleImg = canonicalKycUrl(vehicleImageUrl, uid);
+  // A photo already on this rider's record is accepted even if staff uploaded it for them.
+  const stored = await prisma.riderDocument.findUnique({ where: { riderId: rider.id } });
+  const accept = (sent: unknown, kept: string | null | undefined) => {
+    const unscoped = canonicalKycUrl(sent);
+    return unscoped && unscoped === kept ? unscoped : canonicalKycUrl(sent, uid);
+  };
+  const ninImg = accept(ninImageUrl, stored?.ninImageUrl);
+  const selfie = accept(selfieUrl, stored?.selfieUrl);
+  const vehicleImg = accept(vehicleImageUrl, stored?.vehicleImageUrl);
   if ((ninImageUrl && !ninImg) || (selfieUrl && !selfie) || (vehicleImageUrl && !vehicleImg)) {
     return apiResponse.error(res, 'One of the photos was not uploaded correctly. Please upload it again.', 400);
   }
@@ -714,7 +721,7 @@ export const submitRiderDocument = catchAsync(async (req: AuthRequest, res: Resp
     where: { riderId: rider.id },
     create: {
       riderId: rider.id,
-      ninNumber: encryptId(ninNumber),
+      ninNumber: encryptId(ninNumber.trim()),
       ninImageUrl: ninImg || null,
       selfieUrl: selfie || null,
       vehicleImageUrl: vehicleImg || null,

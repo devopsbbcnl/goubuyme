@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIpHeaders } from '@/lib/clientIpHeaders';
 
 const BACKEND = process.env.BACKEND_API_URL ?? 'http://localhost:5000/api/v1';
 const ACCESS_TTL = 15 * 60;
@@ -20,7 +21,7 @@ async function resolveToken(req: NextRequest): Promise<{ token: string; newAcces
 
   const refreshRes = await fetch(`${BACKEND}/auth/refresh`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...clientIpHeaders(req) },
     body: JSON.stringify({ refreshToken: refresh }),
   });
   if (!refreshRes.ok) return null;
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
   const { token, newAccess, newRefresh } = result;
 
   const upstream = await fetch(`${BACKEND}/auth/me`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Authorization: `Bearer ${token}`, ...clientIpHeaders(req) },
   });
 
   const data = await upstream.json();

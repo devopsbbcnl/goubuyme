@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIpHeaders } from '@/lib/clientIpHeaders';
 
 export const BACKEND = process.env.BACKEND_API_URL ?? 'http://localhost:5000/api/v1';
 const ACCESS_TTL = 15 * 60;
@@ -13,7 +14,7 @@ export async function getOrRefreshToken(req: NextRequest): Promise<{ token: stri
 
   const refreshRes = await fetch(`${BACKEND}/auth/refresh`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...clientIpHeaders(req) },
     body: JSON.stringify({ refreshToken: refresh }),
   });
 

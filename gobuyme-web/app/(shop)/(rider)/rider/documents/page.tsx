@@ -115,13 +115,14 @@ export default function RiderDocumentsPage() {
 
   const sf = <K extends keyof typeof form>(k: K, v: typeof form[K]) => setForm(f => ({ ...f, [k]: v }));
 
-  // Guarantor details are locked after first submission — mirrors gobuyme-mobile's
+  // Guarantor details are locked once they are on record — mirrors gobuyme-mobile's
   // RiderDocumentScreen, where support has to be contacted to change them post-submit.
-  const guarantorLocked = !!doc;
+  const guarantorLocked = !!(doc?.guarantorName && doc.guarantorPhone && doc.guarantorAddress);
 
   const submit = async () => {
     if (!form.ninNumber.trim()) { toast('NIN is required', 'error'); return; }
-    if (!doc) {
+    if (!/^\d{11}$/.test(form.ninNumber.trim())) { toast('Your NIN must be exactly 11 digits.', 'error'); return; }
+    if (!guarantorLocked) {
       if (!form.guarantorName.trim())    { toast("Guarantor's full name is required", 'error'); return; }
       if (!form.guarantorPhone.trim())   { toast("Guarantor's phone number is required", 'error'); return; }
       if (!form.guarantorAddress.trim()) { toast("Guarantor's address is required", 'error'); return; }

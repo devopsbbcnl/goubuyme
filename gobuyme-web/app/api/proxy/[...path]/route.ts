@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIpHeaders } from '@/lib/clientIpHeaders';
 
 // Server-side proxy so the browser never holds a JWT — mirrors the pattern
 // already in use at gobuyme-admin-nextjs/app/api/proxy/[...path]/route.ts.
@@ -24,6 +25,7 @@ async function callBackend(
   token: string | undefined,
   locationId?: string | null,
   origin?: string | null,
+  ipHeaders: Record<string, string> = {},
 ) {
   return fetch(`${BACKEND}/${path}${search}`, {
     method,
@@ -31,6 +33,7 @@ async function callBackend(
       'Content-Type': 'application/json',
       // So the backend records website sign-ups as channel "web", with the first landing's source.
       'X-Client': 'web',
+      ...ipHeaders,
       ...(origin ? { 'X-Signup-Origin': origin.slice(0, 300) } : {}),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
       // Which of a vendor's locations (main business or branch) this call is for.
@@ -52,7 +55,7 @@ async function callBackend(
 // rotation instead of racing each other.
 const inFlightRefresh = new Map<string, Promise<{ accessToken: string; refreshToken: string } | null>>();
 
-function refreshTokens(refresh: string) {
+function refreshTokens(refresh: string, ipHeaders: Record<string, string>) {
   const existing = inFlightRefresh.get(refresh);
   if (existing) return existing;
 
@@ -60,7 +63,7 @@ function refreshTokens(refresh: string) {
     try {
       const r = await fetch(`${BACKEND}/auth/refresh`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', ...ipHeaders },
         body: JSON.stringify({ refreshToken: refresh }),
         redirect: 'manual',
       });
@@ -87,7 +90,8 @@ async function proxyRequest(req: NextRequest, pathSegments: string[]) {
   const locationId = req.headers.get('x-vendor-id');
   // First landing of this browser (set by lib/signupOrigin.ts); the backend only reads it when creating an account.
   const origin = req.cookies.get('gbm_origin')?.value ?? null;
-  let upstream = await callBackend(path, req.method, search, body, token, locationId, origin);
+  const ipHeaders = clientIpHeaders(req);
+  let upstream = await callBackend(path, req.method, search, body, token, locationId, origin, ipHeaders);
 
   // Access token missing or expired — try a silent refresh once, for any endpoint.
   let refreshedAccess: string | undefined;
@@ -95,11 +99,11 @@ async function proxyRequest(req: NextRequest, pathSegments: string[]) {
   if (upstream.status === 401) {
     const refresh = req.cookies.get('gbm_refresh')?.value;
     if (refresh) {
-      const refreshed = await refreshTokens(refresh);
+      const refreshed = await refreshTokens(refresh, ipHeaders);
       if (refreshed) {
         refreshedAccess = refreshed.accessToken;
         refreshedRefresh = refreshed.refreshToken;
-        upstream = await callBackend(path, req.method, search, body, refreshedAccess, locationId, origin);
+        upstream = await callBackend(path, req.method, search, body, refreshedAccess, locationId, origin, ipHeaders);
       }
     }
   }
