@@ -579,7 +579,7 @@ export const getAuditLogs = catchAsync(async (req: Request, res: Response) => {
       select: {
         id: true, action: true, entity: true, entityId: true,
         meta: true, ip: true, createdAt: true, actorType: true, agentKey: true,
-        user: { select: { name: true, role: true } },
+        user: { select: { id: true, name: true, email: true, role: true } },
       },
       orderBy: { createdAt: 'desc' },
       skip: (pageNum - 1) * limitNum,
