@@ -10,7 +10,7 @@ import { eraseAccountData, hashForAudit, lastFour } from '../services/accountEra
 import { catchAsync } from '../utils/catchAsync';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { holdsOtherLiveRole, REAL_CUSTOMER, OTHER_ROLES_SELECT, summarizeOtherRoles } from '../services/roles.service';
-import { ApprovalStatus, CommissionTier, DocumentStatus, DocumentType, LicenseStatus, OrderStatus, PaymentStatus, PayoutStatus, Prisma, Role, VendorCategory } from '@prisma/client';
+import { ApprovalStatus, CommissionTier, DocumentStatus, DocumentType, LicenseStatus, OrderStatus, PaymentStatus, Prisma, Role, VendorCategory } from '@prisma/client';
 import { updateVendorBadge } from './vendor.controller';
 import { notifyUser } from '../services/notification.service';
 import { sendVendorApprovalEmail, sendRiderApprovalEmail } from '../services/email.service';
@@ -874,119 +874,6 @@ export const getAdminOrderDetail = catchAsync(async (req: Request, res: Response
   const payouts = role === 'SUPER_ADMIN' ? await orderPayoutLines(order.id) : null;
 
   return apiResponse.success(res, 'Order detail fetched.', { ...rest, events, handoverCodes, payouts });
-});
-
-// GET /admin/payouts
-export const getAdminPayouts = catchAsync(async (_req: Request, res: Response) => {
-  // Earnings made in a fleet are paid to the company, so they get a company row, not a rider row.
-  const [vendorPending, vendorCompleted, riderPending, riderCompleted, companyPending, companyCompleted] = await Promise.all([
-    prisma.vendorPayout.groupBy({
-      by: ['vendorId'],
-      where: { payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING, PayoutStatus.FAILED] } },
-      _sum: { netAmount: true },
-    }),
-    prisma.vendorPayout.groupBy({
-      by: ['vendorId'],
-      where: { payoutStatus: PayoutStatus.COMPLETED },
-      _max: { createdAt: true },
-    }),
-    prisma.earning.groupBy({
-      by: ['riderId'],
-      where: { companyId: null, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING, PayoutStatus.FAILED] } },
-      _sum: { netAmount: true },
-    }),
-    prisma.earning.groupBy({
-      by: ['riderId'],
-      where: { companyId: null, payoutStatus: PayoutStatus.COMPLETED },
-      _max: { createdAt: true },
-    }),
-    prisma.earning.groupBy({
-      by: ['companyId'],
-      where: { companyId: { not: null }, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING, PayoutStatus.FAILED] } },
-      _sum: { netAmount: true },
-    }),
-    prisma.earning.groupBy({
-      by: ['companyId'],
-      where: { companyId: { not: null }, payoutStatus: PayoutStatus.COMPLETED },
-      _max: { createdAt: true },
-    }),
-  ]);
-  const allCompanyIds = [...new Set([
-    ...companyPending.map(c => c.companyId!),
-    ...companyCompleted.map(c => c.companyId!),
-  ])];
-
-  const allVendorIds = [...new Set([
-    ...vendorPending.map(v => v.vendorId),
-    ...vendorCompleted.map(v => v.vendorId),
-  ])];
-  const allRiderIds = [...new Set([
-    ...riderPending.map(r => r.riderId),
-    ...riderCompleted.map(r => r.riderId),
-  ])];
-
-  const [vendors, riders, companies] = await Promise.all([
-    prisma.vendor.findMany({
-      where: { id: { in: allVendorIds } },
-      select: { id: true, businessName: true },
-    }),
-    prisma.rider.findMany({
-      where: { id: { in: allRiderIds } },
-      select: { id: true, user: { select: { name: true } } },
-    }),
-    prisma.logisticsCompany.findMany({
-      where: { id: { in: allCompanyIds } },
-      select: { id: true, companyName: true },
-    }),
-  ]);
-  const companyNameMap      = new Map(companies.map(c => [c.id, c.companyName]));
-  const companyPendingMap   = new Map(companyPending.map(c => [c.companyId!, c._sum.netAmount ?? 0]));
-  const companyCompletedMap = new Map(companyCompleted.map(c => [c.companyId!, c._max.createdAt ?? null]));
-
-  const vendorNameMap      = new Map(vendors.map(v => [v.id, v.businessName]));
-  const riderNameMap       = new Map(riders.map(r => [r.id, r.user.name]));
-  const vendorPendingMap   = new Map(vendorPending.map(v => [v.vendorId, v._sum.netAmount ?? 0]));
-  const vendorCompletedMap = new Map(vendorCompleted.map(v => [v.vendorId, v._max.createdAt ?? null]));
-  const riderPendingMap    = new Map(riderPending.map(r => [r.riderId, r._sum.netAmount ?? 0]));
-  const riderCompletedMap  = new Map(riderCompleted.map(r => [r.riderId, r._max.createdAt ?? null]));
-
-  const vendorRows = allVendorIds.map(id => {
-    const pending = vendorPendingMap.get(id) ?? 0;
-    return {
-      id: `v_${id}`,
-      name: vendorNameMap.get(id) ?? 'Unknown Vendor',
-      type: 'Vendor',
-      amountDue: pending,
-      lastPaidAt: vendorCompletedMap.get(id) ?? null,
-      status: pending > 0 ? 'PENDING' : 'PAID',
-    };
-  });
-
-  const riderRows = allRiderIds.map(id => {
-    const pending = riderPendingMap.get(id) ?? 0;
-    return {
-      id: `r_${id}`,
-      name: riderNameMap.get(id) ?? 'Unknown Rider',
-      type: 'Rider',
-      amountDue: pending,
-      lastPaidAt: riderCompletedMap.get(id) ?? null,
-      status: pending > 0 ? 'PENDING' : 'PAID',
-    };
-  });
-
-  const companyRows = allCompanyIds.map(id => {
-    const pending = companyPendingMap.get(id) ?? 0;
-    return {
-      id: `c_${id}`,
-      name: companyNameMap.get(id) ?? 'Unknown Company',
-      type: 'Company',
-      amountDue: pending,
-      lastPaidAt: companyCompletedMap.get(id) ?? null,
-      status: pending > 0 ? 'PENDING' : 'PAID',
-    };
-  });
-
-  return apiResponse.success(res, 'Payouts fetched.', [...vendorRows, ...riderRows, ...companyRows]);
 });
 
 /** Turns what happened to each transfer into one sentence for the admin. */

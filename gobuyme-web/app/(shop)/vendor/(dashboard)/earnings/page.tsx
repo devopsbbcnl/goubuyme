@@ -35,7 +35,7 @@ export default function VendorEarningsPage() {
       )}
 
       <HelpNote style={{ marginTop: 16 }}>
-        Pending payouts are sent to your payout account every evening at 7 PM. Set your bank account and commission plan in <Link href="/vendor/settings" style={{ color: 'var(--brand)', fontWeight: 600 }}>Settings</Link>.
+        Pending payouts are sent to your payout account when orders are delivered. Set your bank account and commission plan in <Link href="/vendor/settings" style={{ color: 'var(--brand)', fontWeight: 600 }}>Settings</Link>.
       </HelpNote>
 
       <div className="card" style={{ overflow: 'hidden', marginTop: 24 }} data-tour="earnings.history">

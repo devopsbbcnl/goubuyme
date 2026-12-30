@@ -275,7 +275,7 @@ export const getFleetDeliveries = catchAsync(async (req: AuthRequest, res: Respo
 
 // ── Payouts: the company owns its fleet's bank account ───────────────────────
 // Riders in a fleet cannot add their own account. What they earn while in the
-// fleet is paid into this one at the 7 PM payout, and the company pays its riders
+// fleet is paid into this one as orders are delivered, and the company pays its riders
 // on its own arrangements.
 
 const maskAccount = (a: { id: string; bankName: string; accountNumber: string; accountName: string; paystackRecipientCode: string | null }) => ({

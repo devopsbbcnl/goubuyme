@@ -550,7 +550,7 @@ function PayoutAccountSection() {
   return (
     <Section title="Payout Account" sub="Bank account where your daily payouts are sent">
       <HelpNote style={{ marginBottom: 14 }}>
-        Payouts are sent every evening at 7 PM. We check the account name with your bank before saving, so make sure it is your business or your own name.
+        Payouts are sent when your orders are delivered. We check the account name with your bank before saving, so make sure it is your business or your own name.
       </HelpNote>
       <PayoutAccountForm endpoint="/vendors/me/payout-account" />
     </Section>

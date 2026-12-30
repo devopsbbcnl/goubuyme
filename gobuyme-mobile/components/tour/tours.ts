@@ -176,7 +176,7 @@ export const TOURS: Record<TourId, TourDef> = {
       {
         target: 'earnings.payout',
         title: 'Your payout account',
-        body: 'Payouts go to this bank account every evening. We check the account name with your bank before saving it, so money cannot go to the wrong person.',
+        body: 'Payouts go to this bank account. We check the account name with your bank before saving it, so money cannot go to the wrong person.',
       },
       {
         target: 'earnings.plan',
@@ -339,7 +339,7 @@ export const TOURS: Record<TourId, TourDef> = {
       {
         target: 'delivery.earnings',
         title: 'What you earn',
-        body: 'Your share for this delivery. It is added to your earnings once the order is delivered, and paid to your bank at the evening payout.',
+        body: 'Your share for this delivery. It is added to your earnings once the order is delivered, and then sent to your bank.',
       },
       {
         target: 'delivery.cta',
@@ -361,7 +361,7 @@ export const TOURS: Record<TourId, TourDef> = {
       {
         target: 'riderEarnings.history',
         title: 'Payout history',
-        body: 'What each delivery earned you and whether it has been paid yet. Payouts go out every evening at 7 PM.',
+        body: 'What each delivery earned you and whether it has been paid yet. Payouts are sent when you deliver.',
       },
       {
         target: 'riderEarnings.account',

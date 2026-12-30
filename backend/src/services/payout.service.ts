@@ -65,6 +65,14 @@ export interface PayoutOptions {
   payee?: string;
   /** Set when a person asked for it. A person may release cash orders; nothing automatic does. */
   actorId?: string;
+  /** For showing balances: count cash-order money too, without sending anything. */
+  includeCash?: boolean;
+}
+
+export interface PayoutAccountSummary {
+  bankName: string;
+  accountNumber: string;
+  accountName: string;
 }
 
 export interface PayoutResult {
@@ -86,9 +94,16 @@ interface Due {
   vendorPayoutIds: string[];
   amount: number;
   platform: number;
+  account: PayoutAccountSummary | null;
+  orderCount: number;
+  /** The part of `amount` from cash orders, which only a person can release. */
+  cashAmount: number;
 }
 
-async function findDue(opts: PayoutOptions): Promise<Due[]> {
+const accountSummary = (a?: PayoutAccountSummary | null): PayoutAccountSummary | null =>
+  a ? { bankName: a.bankName, accountNumber: a.accountNumber, accountName: a.accountName } : null;
+
+export async function findDue(opts: PayoutOptions): Promise<Due[]> {
   const where = { payoutStatus: { in: UNSENT }, netAmount: { gt: 0 }, ...(opts.orderId ? { orderId: opts.orderId } : {}) };
   const [allEarnings, allVendorPayouts] = await Promise.all([
     prisma.earning.findMany({
@@ -108,7 +123,9 @@ async function findDue(opts: PayoutOptions): Promise<Due[]> {
     select: { id: true, paymentStatus: true, paymentMethod: true },
   });
   const paid = new Set(orders.filter(mayPayAutomatically).map((o) => o.id));
-  const allowed = (r: { orderId: string }) => !!opts.actorId || paid.has(r.orderId);
+  const allowed = (r: { orderId: string }) => !!opts.actorId || !!opts.includeCash || paid.has(r.orderId);
+  const cashOf = (records: { orderId: string; netAmount: number }[]) =>
+    roundMoney(records.filter((r) => !paid.has(r.orderId)).reduce((s, r) => s + r.netAmount, 0));
 
   const due: Due[] = [];
   for (const [key, { payee, earnings }] of groupEarningsByPayee(allEarnings.filter(allowed))) {
@@ -124,6 +141,9 @@ async function findDue(opts: PayoutOptions): Promise<Due[]> {
       vendorPayoutIds: [],
       amount: roundMoney(earnings.reduce((s, e) => s + e.netAmount, 0)),
       platform: roundMoney(earnings.reduce((s, e) => s + e.platformCut, 0)),
+      account: accountSummary(company ? company.payoutAccount : first.rider.payoutAccount),
+      orderCount: earnings.length,
+      cashAmount: cashOf(earnings),
     });
   }
 
@@ -142,6 +162,9 @@ async function findDue(opts: PayoutOptions): Promise<Due[]> {
       vendorPayoutIds: payouts.map((p) => p.id),
       amount: roundMoney(payouts.reduce((s, p) => s + p.netAmount, 0)),
       platform: roundMoney(payouts.reduce((s, p) => s + p.platformFee, 0)),
+      account: accountSummary(vendor.payoutAccount ?? vendor.parent?.payoutAccount),
+      orderCount: payouts.length,
+      cashAmount: cashOf(payouts),
     });
   }
   return opts.payee ? due.filter((d) => d.payee === opts.payee) : due;
@@ -161,6 +184,9 @@ async function claim(due: Due, actorId?: string): Promise<string | null> {
           reference: `po_${randomUUID().replace(/-/g, '')}`,
           recipientCode: due.recipientCode,
           initiatedById: actorId ?? null,
+          payeeKey: due.payee,
+          payeeName: due.name,
+          ...(due.account ?? {}),
           companyId: due.companyId,
           totalRiderPayout: isVendor ? 0 : due.amount,
           totalVendorPayout: isVendor ? due.amount : 0,
@@ -351,6 +377,18 @@ export async function handleTransferEvent(event: string, data: { reference?: str
   await applyTransferStatus(batch.id, event.replace('transfer.', ''), data.transfer_code);
 }
 
+/** Ask Paystack about one open batch, sending it if Paystack has never seen it. */
+export async function settleBatch(b: { id: string; status: PayoutStatus; reference: string | null; paystackBatchRef: string | null }): Promise<void> {
+  if (b.status === PayoutStatus.PENDING) {
+    await sendBatch(b.id);
+    return;
+  }
+  const transfer = b.reference
+    ? await findTransfer(b.reference)
+    : b.paystackBatchRef ? await findTransferByCode(b.paystackBatchRef) : null;
+  if (transfer) await applyTransferStatus(b.id, transfer.status, transfer.transfer_code);
+}
+
 /** Settle anything Paystack hasn't reported back on. */
 export async function reconcilePayouts(limit = 100): Promise<void> {
   const open = await prisma.payoutBatch.findMany({
@@ -361,14 +399,7 @@ export async function reconcilePayouts(limit = 100): Promise<void> {
   });
   for (const b of open) {
     try {
-      if (b.status === PayoutStatus.PENDING) {
-        await sendBatch(b.id);
-        continue;
-      }
-      const transfer = b.reference
-        ? await findTransfer(b.reference)
-        : b.paystackBatchRef ? await findTransferByCode(b.paystackBatchRef) : null;
-      if (transfer) await applyTransferStatus(b.id, transfer.status, transfer.transfer_code);
+      await settleBatch(b);
     } catch (err) {
       logger.warn(`Payout reconcile: could not check batch ${b.id}: ${(err as Error).message}`);
     }

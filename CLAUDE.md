@@ -134,7 +134,8 @@ Supporting: `Cart` · `CartItem` · `Address` · `VendorPromotion` · `VendorDoc
 - Platform cut: 15% of delivery fee
 - **Instant payouts (2026-12-30, ported from 4FG Monitor); there is no scheduled payout run** (owner decision). Delivery sends each payee's share when `INSTANT_PAYOUTS_ENABLED=true` and the order was paid online. Cash orders wait for a super admin.
 - All transfers go through `services/payout.service.ts`: claim records, write a `PayoutBatch` with a unique `reference`, then send. Never call Paystack's transfer API elsewhere, and never re-send `PROCESSING` money. A reconciler (every 5 min) and the webhook confirm outcomes.
-- Failed or unsent money: admin order detail or Payouts **Pay now** (super admin); saving a bank account sends what was waiting.
+- Failed or unsent money: admin order detail **Pay now** or the Payouts page (super admin); saving a bank account yourself sends what was waiting.
+- **Admin Payouts page** (super admin, modelled on 4FG Monitor): Balances / Payouts / Earnings / Rider pay; API `/admin/payouts/*` (`controllers/adminPayouts.controller.ts`). Each `PayoutBatch` keeps who it paid and into which account. "Mark paid" is for money sent outside Paystack and refuses if Paystack holds the transfer. There is no cancel: a failed transfer's money returns to Balances by itself. Staff can set a payee's account (name comes from the bank, owner is notified, nothing is sent).
 
 ---
 

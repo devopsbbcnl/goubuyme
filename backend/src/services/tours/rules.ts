@@ -42,7 +42,7 @@ export const TOURS: TourDefinition[] = [
   { id: 'admin.vendors', roles: ADMIN_ROLES, version: 1, title: 'Approving vendors' },
   { id: 'admin.riders', roles: ADMIN_ROLES, version: 1, title: 'Approving riders' },
   { id: 'admin.orders', roles: ADMIN_ROLES, version: 1, title: 'Handling orders' },
-  { id: 'admin.payouts', roles: ADMIN_ROLES, version: 1, title: 'Payouts' },
+  { id: 'admin.payouts', roles: ADMIN_ROLES, version: 2, title: 'Payouts' },
   { id: 'admin.settings', roles: ADMIN_ROLES, version: 1, title: 'Platform settings' },
 ];
 
@@ -199,7 +199,7 @@ export function vendorChecklist(f: VendorFacts): Checklist {
     {
       key: 'payout',
       title: 'Add a bank account for payouts',
-      hint: 'Your earnings are paid here every evening.',
+      hint: 'Your earnings are paid here when orders are delivered.',
       done: f.hasPayoutAccount,
       target: 'vendor.payout',
     },
@@ -233,7 +233,7 @@ export function riderChecklist(f: RiderFacts): Checklist {
     ...(f.inFleet ? [] : [<ChecklistItem>{
       key: 'payout',
       title: 'Add a bank account for payouts',
-      hint: 'Your earnings are paid here every evening.',
+      hint: 'Your earnings are paid here when orders are delivered.',
       done: f.hasPayoutAccount,
       target: 'rider.payout',
     }]),

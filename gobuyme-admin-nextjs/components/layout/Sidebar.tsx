@@ -61,7 +61,7 @@ const NAV_SECTIONS: NavSection[] = [
   ] },
   { key: 'finance', title: 'Finance', items: [
     { href: '/pricing',    label: 'Pricing',       icon: '💰', pendingKey: null, minRole: 'OPERATIONS_ADMIN' },
-    { href: '/payouts',    label: 'Payouts',       icon: '💳', pendingKey: null, minRole: 'OPERATIONS_ADMIN' },
+    { href: '/payouts',    label: 'Payouts',       icon: '💳', pendingKey: null, minRole: 'SUPER_ADMIN' },
   ] },
   { key: 'system', title: 'System', items: [
     { href: '/error-logs', label: 'Error Logs',    icon: '🐞', pendingKey: 'errorLogs' },

@@ -53,7 +53,7 @@ const date = (iso: string) => new Date(iso).toLocaleDateString('en-NG', { day: '
 
 /**
  * A logistics company owns the bank account for its whole fleet. What its riders
- * earn is paid here every evening at 7 PM, and the company pays its riders on its
+ * earn is paid here as orders are delivered, and the company pays its riders on its
  * own arrangements. The per-rider totals are there to help it settle with them.
  */
 export default function CompanyPayoutsScreen() {
@@ -101,7 +101,7 @@ export default function CompanyPayoutsScreen() {
 			>
 				<Text style={[styles.title, { color: T.text }]}>Payouts</Text>
 				<Text style={[styles.sub, { color: T.textSec }]}>
-					Your riders' earnings are paid into your company's bank account every evening at 7 PM. You pay your riders on your own arrangements.
+					Your riders' earnings are paid into your company's bank account when orders are delivered. You pay your riders on your own arrangements.
 				</Text>
 
 				{!!error && <Text style={[styles.error, { color: T.error }]}>{error}</Text>}

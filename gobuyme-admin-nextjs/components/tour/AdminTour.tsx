@@ -53,9 +53,9 @@ const TOURS: Record<AdminTourId, Step[]> = {
     { title: 'Deleting is permanent', body: 'Only super admins can delete an order, and it removes the items, earnings, payouts and chat for good. Cancel instead whenever you can.' },
   ],
   'admin.payouts': [
-    { target: 'payouts.summary', orCentred: true, title: 'What is owed', body: 'Money owed to vendors, riders and logistics companies. Payouts go out by themselves every evening at 7 PM. A fleet rider\'s earnings are paid to their company, which pays them.' },
-    { target: 'payouts.tabs', orCentred: true, title: 'Narrow it down', body: 'Show pending or paid, vendors, riders or logistics companies.' },
-    { target: 'payouts.table', orCentred: true, title: 'Pay Now', body: 'A super admin can send a pending payout straight away instead of waiting for 7 PM. It is a real bank transfer through Paystack, so you are asked to confirm. A vendor, rider or company with no payout account cannot be paid until they add one.' },
+    { target: 'payouts.summary', orCentred: true, title: 'Where the money is', body: 'What is owed to vendors, riders and fleets, what is on its way, what has been paid and GoBuyMe’s commission. When instant payouts are on, an order paid online is paid out as soon as it is delivered.' },
+    { target: 'payouts.tabs', orCentred: true, title: 'Four views', body: 'Balances is who is owed money. Payouts is every transfer. Earnings breaks down each delivered order. Rider pay is each delivery’s rider share.' },
+    { target: 'payouts.table', orCentred: true, title: 'Sending money', body: 'Pay out, Retry and Send now are real bank transfers through Paystack, so you are asked to confirm. Cash orders are only sent when you do it here, so check the cash has come in first.' },
   ],
   'admin.settings': [
     { target: 'settings.delivery', orCentred: true, title: 'Delivery pricing', body: 'A base fee plus a rate per km, capped at the maximum fee. The radius limits how far away a store can deliver.' },

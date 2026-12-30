@@ -23,7 +23,6 @@ import {
   getAuditLogs,
   getLogFiles,
   getServerLogs,
-  getAdminPayouts,
   processManualPayout,
   triggerPayoutBatch,
   listAdminUsers,
@@ -32,6 +31,10 @@ import {
   deactivateAdminUser,
   resetAdminMfa,
 } from '../controllers/admin.controller';
+import {
+  getPayoutSummary, getPayoutBalances, getPayoutTransfers, getPayoutLedger, getRiderPay, getPayoutBanks,
+  syncEarnings, sendRiderPay, checkTransfer, retryTransfer, markTransferPaid, savePayeeAccount,
+} from '../controllers/adminPayouts.controller';
 import { listErrorLogs, getErrorLogDetail, resolveErrorLog, bulkResolveErrorLogs, reanalyzeErrorLog } from '../controllers/errorLog.controller';
 import { validate } from '../middleware/validate.middleware';
 import { bulkResolveErrorLogsSchema } from '../validators/errorLog.validator';
@@ -189,7 +192,18 @@ router.post('/error-logs/:id/analyze', ...readAuth, reanalyzeErrorLog);
 router.patch('/error-logs/:id/resolve', ...readAuth, resolveErrorLog);
 
 // Payouts — super admin only
-router.get('/payouts',            ...superAdminAuth, getAdminPayouts);
+router.get('/payouts/summary',    ...superAdminAuth, getPayoutSummary);
+router.get('/payouts/balances',   ...superAdminAuth, getPayoutBalances);
+router.get('/payouts/transfers',  ...superAdminAuth, getPayoutTransfers);
+router.get('/payouts/earnings',   ...superAdminAuth, getPayoutLedger);
+router.get('/payouts/rider-pay',  ...superAdminAuth, getRiderPay);
+router.get('/payouts/banks',      ...superAdminAuth, getPayoutBanks);
+router.post('/payouts/sync-earnings',            ...superAdminAuth, syncEarnings);
+router.post('/payouts/rider-pay/:id/send',       ...superAdminAuth, sendRiderPay);
+router.post('/payouts/transfers/:id/check',      ...superAdminAuth, checkTransfer);
+router.post('/payouts/transfers/:id/retry',      ...superAdminAuth, retryTransfer);
+router.post('/payouts/transfers/:id/mark-paid',  ...superAdminAuth, markTransferPaid);
+router.put('/payouts/accounts/:payee',           ...superAdminAuth, savePayeeAccount);
 router.patch('/payouts/:id/pay',  ...superAdminAuth, processManualPayout);
 router.post('/payouts/run-batch', ...superAdminAuth, triggerPayoutBatch);
 

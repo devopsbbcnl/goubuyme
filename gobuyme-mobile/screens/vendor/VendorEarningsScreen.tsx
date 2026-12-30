@@ -326,7 +326,7 @@ export default function VendorEarningsScreen() {
               {fmt(earnings?.pendingPayout ?? 0)}
             </Text>
             <Text style={[styles.statSub, { color: T.textMuted }]}>
-              Paid to your bank every evening
+              Paid to your bank on delivery
             </Text>
           </View>
         </View>
