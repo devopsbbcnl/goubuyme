@@ -419,6 +419,9 @@ export default function VendorOrdersPage() {
                         <div style={{ flex: 1 }}>
                           <span style={{ fontWeight: 600, fontSize: 14 }}>{item.name}</span>
                           <span className="muted" style={{ fontSize: 12, marginLeft: 8 }}>₦{item.unitPrice.toLocaleString()} each</span>
+                          {item.quantity > 1 && (item.selections ?? []).length > 0 && (
+                            <div style={{ fontSize: 12, fontWeight: 700, marginTop: 3 }}>Each of the {item.quantity} comes with:</div>
+                          )}
                           {(item.selections ?? []).map((s, si) => (
                             <div key={si} className="muted" style={{ fontSize: 12, marginTop: 3 }}>
                               + {s.label}{s.price > 0 ? ` (₦${s.price.toLocaleString()})` : ''}

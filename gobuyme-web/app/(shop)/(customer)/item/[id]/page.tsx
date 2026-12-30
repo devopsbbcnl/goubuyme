@@ -171,7 +171,13 @@ export default function ItemDetailPage() {
       const drinkParts = item.drinkOptions.filter(d => (drinkQtys[d.id] ?? 0) > 0).map(d => `D:${d.id}x${drinkQtys[d.id]}`);
       const optParts   = item.optionGroups.flatMap(g => g.items.filter(i2 => (optionQtys[g.id]?.[i2.id] ?? 0) > 0).map(i2 => `O:${i2.id}x${optionQtys[g.id][i2.id]}`));
       const key        = [item.id, ...drinkParts, ...optParts].join('|');
-      addItem({ menuItemId: item.id, name: item.name, price: item.price + unitExtra, image: item.image, vendorId: vendor.id, vendorName: vendor.businessName, compositeKey: key }, qty);
+      // The same shape the store page sends, so the order records what was chosen.
+      const selections = [
+        ...item.drinkOptions.map(d => ({ name: d.name, price: d.price, q: drinkQtys[d.id] ?? 0 })),
+        ...item.optionGroups.flatMap(g => g.items.map(o => ({ name: o.name, price: o.extraPrice, q: optionQtys[g.id]?.[o.id] ?? 0 }))),
+      ].filter(x => x.q > 0).map(x => ({ label: x.q > 1 ? `${x.name} ×${x.q}` : x.name, price: x.price * x.q }));
+      const name = selections.length ? `${item.name} (${selections.map(s => s.label).join(', ')})` : item.name;
+      addItem({ menuItemId: item.id, name, price: item.price + unitExtra, selections, image: item.image, vendorId: vendor.id, vendorName: vendor.businessName, compositeKey: key }, qty);
     }
     toast(`${item.name} added to cart`, 'success');
   };

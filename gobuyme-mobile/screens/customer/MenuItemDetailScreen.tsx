@@ -5,7 +5,7 @@ import {
   TouchableOpacity, Image,
 } from 'react-native';
 import { useTheme } from '@/context/ThemeContext';
-import { useCart } from '@/context/CartContext';
+import { cartLineId, dishId, useCart } from '@/context/CartContext';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { shadows } from '@/theme';
@@ -32,7 +32,7 @@ interface OptionGroup {
 
 export default function MenuItemDetailScreen() {
   const { theme: T } = useTheme();
-  const { replaceItem, getItems } = useCart();
+  const { addItem, replaceItem, getItems } = useCart();
   const params = useLocalSearchParams<{
     id: string;
     vendorId: string;
@@ -75,8 +75,12 @@ export default function MenuItemDetailScreen() {
     try { return JSON.parse(params.optionGroups ?? '[]'); } catch { return []; }
   })();
 
-  const cartQty = getItems(vendorId).find(i => i.id === item.id)?.qty ?? 0;
-  const [localQty, setLocalQty] = useState(Math.min(Math.max(cartQty, 0), item.stockQuantity));
+  const cartQty = getItems(vendorId).filter(i => dishId(i) === item.id).reduce((sum, i) => sum + i.qty, 0);
+  // A dish with extras is added as a new serving each time, so it can be ordered several ways.
+  // One without extras edits the quantity already in the cart.
+  const hasExtras = drinkOptions.length > 0 || optionGroups.length > 0;
+  const maxQty = Math.max(0, hasExtras ? item.stockQuantity - cartQty : item.stockQuantity);
+  const [localQty, setLocalQty] = useState(Math.min(hasExtras ? 1 : cartQty, maxQty));
   // drink id → quantity selected
   const [drinkSelections, setDrinkSelections] = useState<Record<string, number>>({});
   // groupId → itemId → quantity selected (extras can be added more than once, per item)
@@ -139,11 +143,10 @@ export default function MenuItemDetailScreen() {
       ? `${item.name} + ${allLabels.join(', ')}`
       : item.name;
 
-    replaceItem(
-      { id: item.id, name: cartName, price: unitPrice, img: item.image, selections },
-      localQty > 0 ? localQty : 0,
-      { id: vendorId, name: vendorName, image: vendorImage },
-    );
+    const line = { id: cartLineId(item.id, selections), menuItemId: item.id, name: cartName, price: unitPrice, img: item.image, selections };
+    const vendor = { id: vendorId, name: vendorName, image: vendorImage };
+    if (!hasExtras) replaceItem(line, localQty, vendor);
+    else if (localQty > 0) addItem(line, localQty, vendor);
     router.back();
   };
 
@@ -336,11 +339,11 @@ export default function MenuItemDetailScreen() {
             <Text style={[styles.stepQty, { color: T.text }]}>{localQty}</Text>
 
             <TouchableOpacity
-              onPress={() => setLocalQty(q => Math.min(item.stockQuantity, q + 1))}
-              style={[styles.stepBtn, { backgroundColor: localQty >= item.stockQuantity || !isVendorOpen ? T.surface3 : T.primary }]}
-              disabled={localQty >= item.stockQuantity || !isVendorOpen}
+              onPress={() => setLocalQty(q => Math.min(maxQty, q + 1))}
+              style={[styles.stepBtn, { backgroundColor: localQty >= maxQty || !isVendorOpen ? T.surface3 : T.primary }]}
+              disabled={localQty >= maxQty || !isVendorOpen}
             >
-              <Ionicons name="add" size={18} color={localQty >= item.stockQuantity || !isVendorOpen ? T.textMuted : '#fff'} />
+              <Ionicons name="add" size={18} color={localQty >= maxQty || !isVendorOpen ? T.textMuted : '#fff'} />
             </TouchableOpacity>
           </View>
         </View>

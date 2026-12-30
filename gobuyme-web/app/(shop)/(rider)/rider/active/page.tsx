@@ -26,7 +26,7 @@ const NEXT: Record<string, { label: string; next: string }> = {
 // Flat shape returned by GET /riders/me/active (see rider.controller.ts getActiveDelivery)
 interface ActiveOrder {
   orderId: string; orderNumber: string; status: string; fee: number; riderId: string;
-  customerName: string; customerPhone: string | null; customerAddress: string;
+  customerName: string; customerPhone: string | null; customerAddress: string; note?: string | null;
   customerLat: number | null; customerLng: number | null;
   vendorName: string; vendorLat: number | null; vendorLng: number | null;
   // Shown at the counter while heading to the vendor; the vendor enters it to hand the order over.
@@ -160,6 +160,7 @@ export default function RiderActivePage() {
             <div className="route" style={{ marginBottom: 14 }}>
               <div className="pt pick"><div className="gnode"><div className="o" /><div className="ln" /></div><div className="ad"><div className="lab">Pick up</div><div className="val">{order.vendorName}</div></div></div>
               <div className="pt drop"><div className="gnode"><div className="o" /></div><div className="ad"><div className="lab">Deliver to</div><div className="val">{order.customerAddress}</div></div></div>
+              {order.note ? <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>Note: {order.note}</div> : null}
             </div>
             <div style={{ borderTop: '1px solid var(--line)', paddingTop: 12 }}>
               <div className="muted" style={{ fontSize: 13, marginBottom: 6 }}>👤 {order.customerName}</div>

@@ -19,6 +19,7 @@ import {
   getAdminOrders,
   getAdminOrderDetail,
   deleteAdminOrder,
+  payOrderNow,
   getAuditLogs,
   getLogFiles,
   getServerLogs,
@@ -147,6 +148,7 @@ router.get('/orders',    ...readAuth, getAdminOrders);
 router.get('/order-alerts', ...readAuth, getOrderAlerts);
 router.get('/orders/:id', ...readAuth, getAdminOrderDetail);
 router.delete('/orders/:id', ...superAdminAuth, deleteAdminOrder);
+router.post('/orders/:id/payout', ...superAdminAuth, payOrderNow);
 router.get('/orders/:id/candidate-riders', ...opsAuth, getOrderCandidateRiders);
 router.post('/orders/:id/cancel',          ...opsAuth, validate(adminCancelOrderSchema), cancelOrderAsAdmin);
 router.post('/orders/:id/assign-rider',    ...opsAuth, validate(adminAssignRiderSchema), assignRiderAsAdmin);

@@ -54,7 +54,7 @@ export default function CompanyPayoutsPage() {
 
       <div className="kpi-grid" style={{ marginBottom: 24 }}>
         <div className="kpi-card">
-          <div className="kpi-label">Next payout</div>
+          <div className="kpi-label">Waiting to be paid</div>
           <div className="kpi-val" style={{ color: '#F5A623' }}>{loading || !data ? '—' : money(data.owed)}</div>
           <div className="muted" style={{ fontSize: 12 }}>{data ? plural(data.owedDeliveries) : ''}</div>
         </div>
@@ -106,7 +106,7 @@ export default function CompanyPayoutsPage() {
       <div className="card" style={{ overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--line)', fontWeight: 800, fontSize: 16 }}>Payout history</div>
         {loading ? null : !data?.payouts.length ? (
-          <div className="empty"><div className="emoji">💸</div><h3>No payouts yet</h3><p>Payouts are sent the same day at 7 PM.</p></div>
+          <div className="empty"><div className="emoji">💸</div><h3>No payouts yet</h3><p>Payouts are sent when an order is delivered.</p></div>
         ) : (
           <table className="data-table">
             <thead><tr><th>Date</th><th>Amount</th><th>Deliveries</th><th>Status</th></tr></thead>

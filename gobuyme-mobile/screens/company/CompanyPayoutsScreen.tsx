@@ -112,7 +112,7 @@ export default function CompanyPayoutsScreen() {
 						<View style={[styles.stat, { backgroundColor: T.surface, borderColor: T.border }]}>
 							<Text style={[styles.statValue, { color: '#F5A623' }]}>{money(summary.owed)}</Text>
 							<Text style={[styles.statLabel, { color: T.textSec }]}>
-								Next payout · {summary.owedDeliveries} {summary.owedDeliveries === 1 ? 'delivery' : 'deliveries'}
+								Waiting to be paid · {summary.owedDeliveries} {summary.owedDeliveries === 1 ? 'delivery' : 'deliveries'}
 							</Text>
 						</View>
 						<View style={[styles.stat, { backgroundColor: T.surface, borderColor: T.border }]}>
@@ -139,7 +139,7 @@ export default function CompanyPayoutsScreen() {
 						onSaved={(a) => {
 							setAccount(a);
 							setShowForm(false);
-							Alert.alert('Saved', 'Your fleet will be paid into this account from the next payout.');
+							Alert.alert('Saved', 'Your fleet will be paid into this account.');
 						}}
 					/>
 				) : account ? (

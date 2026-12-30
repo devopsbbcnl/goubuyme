@@ -23,6 +23,8 @@ import { linkLeadForUser } from '../services/crm/lead.service';
 import { recordError } from '../utils/recordError';
 import { deletedVendorName } from '../utils/deletedVendorName';
 import { activeHandoverCodes } from '../services/pickupPin';
+import { payOut, PayoutResult, recordDeliveryPayables } from '../services/payout.service';
+import { orderPayoutLines } from '../services/orderPayouts';
 import fs from 'fs';
 import path from 'path';
 import readline from 'readline';
@@ -869,7 +871,9 @@ export const getAdminOrderDetail = catchAsync(async (req: Request, res: Response
     ? activeHandoverCodes({ status: order.status, riderId, pickupPin, deliveryPin })
     : null;
 
-  return apiResponse.success(res, 'Order detail fetched.', { ...rest, events, handoverCodes });
+  const payouts = role === 'SUPER_ADMIN' ? await orderPayoutLines(order.id) : null;
+
+  return apiResponse.success(res, 'Order detail fetched.', { ...rest, events, handoverCodes, payouts });
 });
 
 // GET /admin/payouts
@@ -878,7 +882,7 @@ export const getAdminPayouts = catchAsync(async (_req: Request, res: Response) =
   const [vendorPending, vendorCompleted, riderPending, riderCompleted, companyPending, companyCompleted] = await Promise.all([
     prisma.vendorPayout.groupBy({
       by: ['vendorId'],
-      where: { payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
+      where: { payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING, PayoutStatus.FAILED] } },
       _sum: { netAmount: true },
     }),
     prisma.vendorPayout.groupBy({
@@ -888,7 +892,7 @@ export const getAdminPayouts = catchAsync(async (_req: Request, res: Response) =
     }),
     prisma.earning.groupBy({
       by: ['riderId'],
-      where: { companyId: null, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
+      where: { companyId: null, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING, PayoutStatus.FAILED] } },
       _sum: { netAmount: true },
     }),
     prisma.earning.groupBy({
@@ -898,7 +902,7 @@ export const getAdminPayouts = catchAsync(async (_req: Request, res: Response) =
     }),
     prisma.earning.groupBy({
       by: ['companyId'],
-      where: { companyId: { not: null }, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
+      where: { companyId: { not: null }, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING, PayoutStatus.FAILED] } },
       _sum: { netAmount: true },
     }),
     prisma.earning.groupBy({
@@ -985,209 +989,47 @@ export const getAdminPayouts = catchAsync(async (_req: Request, res: Response) =
   return apiResponse.success(res, 'Payouts fetched.', [...vendorRows, ...riderRows, ...companyRows]);
 });
 
+/** Turns what happened to each transfer into one sentence for the admin. */
+const payoutSummary = (results: PayoutResult[]): string => {
+  const label: Record<PayoutResult['outcome'], string> = {
+    SENT: 'sent', COMPLETED: 'paid', FAILED: 'failed', UNCONFIRMED: 'not yet confirmed', NO_ACCOUNT: 'not sent',
+  };
+  return results
+    .map((r) => `${r.name}: ₦${r.amount.toLocaleString()} ${label[r.outcome]}${r.reason ? ` (${r.reason})` : ''}`)
+    .join('. ');
+};
+
+/** Sends for an admin, audits it, and reports an error when nothing went out. */
+const payOutForAdmin = async (req: AuthRequest, res: Response, opts: { orderId?: string; payee?: string }, entity: string, entityId: string) => {
+  const results = await payOut({ ...opts, actorId: req.user!.userId });
+  if (!results.length) return apiResponse.error(res, 'Nothing to pay. It is already paid or a transfer is in progress.', 400);
+  await prisma.auditLog.create({
+    data: { userId: req.user!.userId, action: 'MANUAL_PAYOUT', entity, entityId, meta: { results: results.map((r) => ({ ...r })) } },
+  });
+  const moved = results.some((r) => r.outcome === 'SENT' || r.outcome === 'COMPLETED' || r.outcome === 'UNCONFIRMED');
+  return moved
+    ? apiResponse.success(res, payoutSummary(results), { results })
+    : apiResponse.error(res, payoutSummary(results), 400);
+};
+
 // PATCH /admin/payouts/:id/pay
 export const processManualPayout = catchAsync(async (req: AuthRequest, res: Response) => {
   const { id } = req.params; // "v_{vendorId}", "r_{riderId}" or "c_{companyId}"
-  const { initiateTransfer } = await import('../services/paystack.service');
-
-  const isVendor  = id.startsWith('v_');
-  const isRider   = id.startsWith('r_');
-  const isCompany = id.startsWith('c_');
-  if (!isVendor && !isRider && !isCompany) return apiResponse.error(res, 'Invalid payout ID.', 400);
-
-  const entityId = id.slice(2);
-
-  if (isCompany) {
-    // A fleet's earnings go to the company's account; the company pays its riders.
-    const company = await prisma.logisticsCompany.findUnique({
-      where: { id: entityId },
-      select: { id: true, companyName: true, userId: true, payoutAccount: true },
-    });
-    if (!company) return apiResponse.error(res, 'Company not found.', 404);
-    if (!company.payoutAccount?.paystackRecipientCode) {
-      return apiResponse.error(res, 'Company has no payout account registered.', 400);
-    }
-
-    const pendingRecords = await prisma.earning.findMany({
-      where: { companyId: entityId, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
-      select: { id: true, netAmount: true },
-    });
-    if (!pendingRecords.length) return apiResponse.error(res, 'No pending payout for this company.', 400);
-
-    const amount = Math.round(pendingRecords.reduce((s, r) => s + r.netAmount, 0) * 100) / 100;
-
-    const batch = await prisma.payoutBatch.create({
-      data: { batchDate: new Date(), totalRiderPayout: amount, status: PayoutStatus.PROCESSING, companyId: entityId },
-    });
-
-    await prisma.earning.updateMany({
-      where: { id: { in: pendingRecords.map(r => r.id) } },
-      data: { payoutStatus: PayoutStatus.PROCESSING, payoutBatchId: batch.id },
-    });
-
-    const { transferCode } = await initiateTransfer(
-      company.payoutAccount.paystackRecipientCode,
-      amount,
-      `GoBuyMe Fleet Payout — ${company.companyName}`,
-    );
-
-    await prisma.payoutBatch.update({ where: { id: batch.id }, data: { paystackBatchRef: transferCode } });
-
-    await prisma.auditLog.create({
-      data: {
-        userId: req.user!.userId,
-        action: 'COMPANY_PAYOUT_INITIATED',
-        entity: 'LogisticsCompany',
-        entityId,
-        meta: { amount, transferCode, batchId: batch.id, deliveries: pendingRecords.length },
-      },
-    });
-
-    notifyUser(company.userId, {
-      title: 'Fleet payout initiated 💸',
-      body: `₦${amount.toLocaleString()} for your riders' deliveries has been initiated and will arrive in your bank account shortly.`,
-      type: 'payout',
-      data: { amount, transferCode },
-    }).catch(() => {});
-
-    return apiResponse.success(res, 'Company payout initiated.', { id, amount, transferCode });
-  }
-
-  if (isVendor) {
-    const vendor = await prisma.vendor.findUnique({
-      where: { id: entityId },
-      select: { id: true, businessName: true, userId: true, payoutAccount: true, parent: { select: { payoutAccount: true } } },
-    });
-    if (!vendor) return apiResponse.error(res, 'Vendor not found.', 404);
-    // A branch is paid into its main business's account.
-    const account = vendor.payoutAccount ?? vendor.parent?.payoutAccount;
-    if (!account?.paystackRecipientCode) {
-      return apiResponse.error(res, 'Vendor has no payout account registered.', 400);
-    }
-
-    const pendingRecords = await prisma.vendorPayout.findMany({
-      where: { vendorId: entityId, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
-      select: { id: true, netAmount: true },
-    });
-    if (!pendingRecords.length) return apiResponse.error(res, 'No pending payout for this vendor.', 400);
-
-    const amount = pendingRecords.reduce((s, r) => s + r.netAmount, 0);
-
-    const batch = await prisma.payoutBatch.create({
-      data: {
-        batchDate: new Date(),
-        totalVendorPayout: amount,
-        status: PayoutStatus.PROCESSING,
-      },
-    });
-
-    await prisma.vendorPayout.updateMany({
-      where: { id: { in: pendingRecords.map(r => r.id) } },
-      data: { payoutStatus: PayoutStatus.PROCESSING, payoutBatchId: batch.id },
-    });
-
-    const { transferCode } = await initiateTransfer(
-      account.paystackRecipientCode,
-      amount,
-      `GoBuyMe Vendor Payout — ${vendor.businessName}`,
-    );
-
-    await prisma.payoutBatch.update({
-      where: { id: batch.id },
-      data: { paystackBatchRef: transferCode },
-    });
-
-    await prisma.auditLog.create({
-      data: {
-        userId: req.user!.userId,
-        action: 'VENDOR_PAYOUT_INITIATED',
-        entity: 'Vendor',
-        entityId,
-        meta: { amount, transferCode, batchId: batch.id },
-      },
-    });
-
-    notifyUser(vendor.userId, {
-      role: 'VENDOR',
-      title: 'Payout Initiated 💸',
-      body: `Your payout of ₦${amount.toLocaleString()} has been initiated and will arrive in your bank account shortly.`,
-      type: 'payout',
-      data: { amount, transferCode },
-    }).catch(() => {});
-
-    return apiResponse.success(res, 'Vendor payout initiated.', { id, amount, transferCode });
-  }
-
-  // Rider path
-  const rider = await prisma.rider.findUnique({
-    where: { id: entityId },
-    select: { id: true, userId: true, payoutAccount: true },
-  });
-  if (!rider) return apiResponse.error(res, 'Rider not found.', 404);
-  if (!rider.payoutAccount?.paystackRecipientCode) {
-    return apiResponse.error(res, 'Rider has no payout account registered.', 400);
-  }
-
-  const pendingRecords = await prisma.earning.findMany({
-    // Fleet earnings belong to the company and are paid from its row, never to the rider.
-    where: { riderId: entityId, companyId: null, payoutStatus: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] } },
-    select: { id: true, netAmount: true },
-  });
-  if (!pendingRecords.length) return apiResponse.error(res, 'No pending payout for this rider.', 400);
-
-  const amount = pendingRecords.reduce((s, r) => s + r.netAmount, 0);
-
-  const batch = await prisma.payoutBatch.create({
-    data: {
-      batchDate: new Date(),
-      totalRiderPayout: amount,
-      status: PayoutStatus.PROCESSING,
-    },
-  });
-
-  await prisma.earning.updateMany({
-    where: { id: { in: pendingRecords.map(r => r.id) } },
-    data: { payoutStatus: PayoutStatus.PROCESSING, payoutBatchId: batch.id },
-  });
-
-  const riderName = await prisma.user.findUnique({
-    where: { id: rider.userId },
-    select: { name: true },
-  });
-
-  const { transferCode } = await initiateTransfer(
-    rider.payoutAccount.paystackRecipientCode,
-    amount,
-    `GoBuyMe Rider Payout — ${riderName?.name ?? entityId}`,
-  );
-
-  await prisma.payoutBatch.update({
-    where: { id: batch.id },
-    data: { paystackBatchRef: transferCode },
-  });
-
-  await prisma.auditLog.create({
-    data: {
-      userId: req.user!.userId,
-      action: 'RIDER_PAYOUT_INITIATED',
-      entity: 'Rider',
-      entityId,
-      meta: { amount, transferCode, batchId: batch.id },
-    },
-  });
-
-  notifyUser(rider.userId, {
-    role: 'RIDER',
-    title: 'Payout Initiated 💸',
-    body: `Your earnings of ₦${amount.toLocaleString()} have been initiated and will arrive in your bank account shortly.`,
-    type: 'payout',
-    data: { amount, transferCode },
-  }).catch(() => {});
-
-  return apiResponse.success(res, 'Rider payout initiated.', { id, amount, transferCode });
+  const entity = id.startsWith('v_') ? 'Vendor' : id.startsWith('r_') ? 'Rider' : id.startsWith('c_') ? 'LogisticsCompany' : null;
+  if (!entity) return apiResponse.error(res, 'Invalid payout ID.', 400);
+  return payOutForAdmin(req, res, { payee: id }, entity, id.slice(2));
 });
 
-// POST /admin/payouts/run-batch  — fires the cron payout job immediately (for testing)
+// POST /admin/orders/:id/payout — pay everyone owed for one delivered order
+export const payOrderNow = catchAsync(async (req: AuthRequest, res: Response) => {
+  const order = await prisma.order.findUnique({ where: { id: req.params.id }, select: { id: true, status: true } });
+  if (!order) return apiResponse.error(res, 'Order not found.', 404);
+  if (order.status !== 'DELIVERED') return apiResponse.error(res, 'Only a delivered order can be paid out.', 400);
+  await recordDeliveryPayables(order.id);
+  return payOutForAdmin(req, res, { orderId: order.id }, 'Order', order.id);
+});
+
+// POST /admin/payouts/run-batch  — sends everything still owed for paid orders
 export const triggerPayoutBatch = catchAsync(async (_req: AuthRequest, res: Response) => {
   const { runPayoutBatch } = await import('../services/payout.service');
   runPayoutBatch().catch(err => recordError('admin', 'Manual payout batch error', err));

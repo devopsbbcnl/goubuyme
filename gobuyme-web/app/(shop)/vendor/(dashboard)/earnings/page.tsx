@@ -43,7 +43,7 @@ export default function VendorEarningsPage() {
         {loading ? (
           <div style={{ padding: 20 }}>{[...Array(4)].map((_, i) => <div key={i} className="sk" style={{ height: 44, marginBottom: 10 }} />)}</div>
         ) : !data?.recentPayouts?.length ? (
-          <div className="empty"><div className="emoji">💰</div><h3>No payouts yet</h3><p>Payouts are sent the same day at 7 PM.</p></div>
+          <div className="empty"><div className="emoji">💰</div><h3>No payouts yet</h3><p>Payouts are sent when an order is delivered.</p></div>
         ) : (
           <table className="data-table">
             <thead><tr><th>Date</th><th>Amount</th><th>Status</th></tr></thead>

@@ -31,7 +31,7 @@ import prisma, { connectDB } from './config/db';
 import { setIO } from './config/socket';
 import { attachRedisAdapter } from './config/socketAdapter';
 import { setupSockets } from './sockets';
-import { startPayoutJob } from './jobs/payoutJob';
+import { startPayoutReconciler } from './jobs/payoutJob';
 import { startStoreHoursJob } from './jobs/storeHoursJob';
 import { startStaleOrderJob } from './jobs/staleOrderJob';
 import { startEscalationJob } from './jobs/escalationJob';
@@ -271,7 +271,7 @@ const runsScheduledJobs = (process.env.NODE_APP_INSTANCE ?? '0') === '0';
 const start = async () => {
   await connectDB();
   if (runsScheduledJobs) {
-    startPayoutJob();
+    startPayoutReconciler();
     startStoreHoursJob();
     startStaleOrderJob();
     startEscalationJob();

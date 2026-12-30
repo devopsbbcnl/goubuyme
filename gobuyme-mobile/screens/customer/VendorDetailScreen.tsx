@@ -6,7 +6,7 @@ import {
   Alert,
 } from 'react-native';
 import { useTheme } from '@/context/ThemeContext';
-import { useCart } from '@/context/CartContext';
+import { dishId, useCart } from '@/context/CartContext';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { shadows } from '@/theme';
@@ -162,7 +162,7 @@ export default function VendorDetailScreen() {
   const vendorItems = id ? getItems(id) : [];
   const vendorCount = id ? getCount(id) : 0;
   const getQty = (itemId: string) =>
-    vendorItems.find(i => i.id === itemId)?.qty ?? 0;
+    vendorItems.filter(i => dishId(i) === itemId).reduce((sum, i) => sum + i.qty, 0);
 
   function formatHours(open: string | null, close: string | null): string {
     if (open && close) return `${open} – ${close}`;
@@ -391,6 +391,9 @@ export default function VendorDetailScreen() {
                           </Text>
                         ) : null}
                         <Text style={[styles.menuPrice, { color: T.primary }]}>₦{item.price.toLocaleString()}</Text>
+                        {hasExtras && qty > 0 ? (
+                          <Text style={[styles.menuDesc, { color: T.primary }]}>{qty} in cart</Text>
+                        ) : null}
                         {hasExtras ? (
                           <View style={[styles.extrasTag, { backgroundColor: T.primaryTint }]}>
                             <Text style={[styles.extrasTagText, { color: T.primary }]}>Drinks & choices</Text>
@@ -399,7 +402,8 @@ export default function VendorDetailScreen() {
                       </View>
                     </TouchableOpacity>
                     <View style={{ paddingRight: 12, justifyContent: 'center' }}>
-                      {qty === 0 ? (
+                      {/* Dishes with extras always open the item screen: each serving can differ. */}
+                      {qty === 0 || hasExtras ? (
                         <TouchableOpacity
                           onPress={() => {
                             const hasOptions = (item.drinkOptions && item.drinkOptions.length > 0) || (item.optionGroups && item.optionGroups.length > 0);

@@ -44,12 +44,8 @@ const Ctx = createContext<CartCtx>({
   addItem: () => {}, removeItem: () => {}, updateQty: () => {}, clearCart: () => {},
 });
 
-// Backend cart items are identified by menuItemId only (see customer.controller.ts
-// addToCart — it merges by menuItemId regardless of note/options). So two different
-// variants of the same base menu item (e.g. different drink/option selections) will
-// merge into a single quantity line server-side once synced — the compositeKey concept
-// only distinguishes them client-side, before the first sync. This is a pre-existing
-// limitation of the backend cart model, not something fixed here.
+// The server keeps one cart line per menu item and set of extras (see addToCart in
+// customer.controller.ts). compositeKey tells those rows apart here.
 // A visitor who isn't signed in (most people arriving from an ad) keeps their cart in this
 // browser. The server cart needs an account, so the guest cart is moved onto it as soon as
 // they sign in or sign up (including the inline sign-up at checkout).
@@ -73,8 +69,7 @@ const addToServer = (item: Omit<CartItem, 'qty'>, quantity: number) =>
     quantity,
     unitPrice: item.price,
     ...(item.selections ? { selections: item.selections } : {}),
-    // Human-readable variant description (e.g. "Jollof Rice (2x Chicken, Coke)") when
-    // this is a composite item — see the merge-by-menuItemId caveat above the class doc.
+    // Human-readable variant description when this is a composite item.
     ...(item.compositeKey ? { note: item.name } : {}),
   });
 
@@ -107,16 +102,17 @@ export function CartProvider({ children }: { children: ReactNode }) {
         items: (c.items ?? []).map((ci: any): CartItem => ({
           id: ci.id,
           menuItemId: ci.menuItemId,
-          name: ci.menuItem?.name ?? '',
+          name: ci.selections?.length
+            ? `${ci.menuItem?.name ?? ''} (${ci.selections.map((s: { label: string }) => s.label).join(', ')})`
+            : ci.menuItem?.name ?? '',
+          selections: ci.selections ?? undefined,
           price: ci.unitPrice ?? ci.menuItem?.price ?? 0,
           qty: ci.quantity,
           image: ci.menuItem?.image,
           vendorId: ci.menuItem?.vendorId ?? c.vendorId,
           vendorName: c.vendorName ?? '',
-          // The note is the closest thing the backend keeps to a variant description —
-          // reuse it as the local dedup key so a page reload doesn't collapse distinct
-          // variants that happen to share a menuItemId into one row visually.
-          compositeKey: ci.note || undefined,
+          // A line with extras is its own row, even when another row is the same dish.
+          compositeKey: ci.selections?.length ? ci.id : undefined,
         })),
       })));
     } catch {

@@ -33,7 +33,7 @@ export default function CheckoutScreen() {
   const { theme: T } = useTheme();
   const insets = useSafeAreaInsets();
   const { clearCart, getItems, getTotal } = useCart();
-  const { vendorId } = useLocalSearchParams<{ vendorId: string }>();
+  const { vendorId, note } = useLocalSearchParams<{ vendorId: string; note?: string }>();
   const vid = vendorId ?? '';
   const items = getItems(vid);
   const total = getTotal(vid);
@@ -150,7 +150,7 @@ export default function CheckoutScreen() {
       await api.delete('/cart/clear', { params: { vendorId: vid } }).catch(() => {});
       await Promise.all(
         items.map(item => api.post('/cart/add', {
-          menuItemId: item.id,
+          menuItemId: item.menuItemId ?? item.id,
           quantity: item.qty,
           unitPrice: item.price,
           ...(item.selections?.length ? { selections: item.selections } : {}),
@@ -209,7 +209,7 @@ export default function CheckoutScreen() {
       await api.delete('/cart/clear', { params: { vendorId: vid } }).catch(() => {});
       await Promise.all(
         items.map(item => api.post('/cart/add', {
-          menuItemId: item.id,
+          menuItemId: item.menuItemId ?? item.id,
           quantity: item.qty,
           unitPrice: item.price,
           ...(item.selections?.length ? { selections: item.selections } : {}),
@@ -221,6 +221,7 @@ export default function CheckoutScreen() {
         deliveryAddressId: selected.id,
         paymentMethod: 'CARD',
         vendorId: vid,
+        ...(note ? { note } : {}),
         ...(promo ? { promoCode: promo.code } : {}),
       });
       const order = orderRes.data.data;

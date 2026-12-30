@@ -259,6 +259,9 @@ export default function VendorOrderDetailScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={[styles.itemName, { color: T.text }]}>{item.name}</Text>
+                  {item.quantity > 1 && item.selections.length > 0 && (
+                    <Text style={[styles.itemOption, { color: T.text }]}>Each of the {item.quantity} comes with:</Text>
+                  )}
                   {item.selections.map((s, si) => (
                     <Text key={si} style={[styles.itemOption, { color: T.textSec }]}>
                       + {s.label}{s.price > 0 ? ` (₦${s.price.toLocaleString()})` : ''}

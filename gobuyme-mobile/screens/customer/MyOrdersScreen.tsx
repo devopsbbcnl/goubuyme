@@ -15,7 +15,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BottomNav } from '@/components/layout/BottomNav';
 import api from '@/services/api';
-import { useCart } from '@/context/CartContext';
+import { cartLineId, useCart } from '@/context/CartContext';
 
 type OrderStatus =
 	| 'pending'
@@ -140,11 +140,19 @@ export default function MyOrdersScreen() {
 			const full = data.data as {
 				vendorId: string;
 				vendor: { businessName: string; logo?: string | null };
-				items: { menuItemId: string; name: string; price: number; quantity: number; menuItem?: { image?: string | null } }[];
+				items: { menuItemId: string; name: string; price: number; quantity: number; selections?: { label: string; price: number }[] | null; menuItem?: { image?: string | null } }[];
 			};
 			full.items.forEach((item) => {
+				const selections = item.selections ?? [];
 				replaceItem(
-					{ id: item.menuItemId, name: item.name, price: item.price, img: item.menuItem?.image ?? '' },
+					{
+						id: cartLineId(item.menuItemId, selections),
+						menuItemId: item.menuItemId,
+						name: selections.length ? `${item.name} + ${selections.map(s => s.label).join(', ')}` : item.name,
+						price: item.price,
+						img: item.menuItem?.image ?? '',
+						selections,
+					},
 					item.quantity,
 					{ id: full.vendorId, name: full.vendor.businessName, image: full.vendor.logo ?? undefined },
 				);
