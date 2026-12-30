@@ -1,4 +1,23 @@
-import { handoverError, newPickupPin } from '../pickupPin';
+import { activeHandoverCodes, handoverError, newPickupPin } from '../pickupPin';
+
+describe('activeHandoverCodes', () => {
+  const order = { status: 'READY', riderId: 'r1', pickupPin: '4821', deliveryPin: '7310' };
+
+  it('gives both codes while the order waits for collection', () => {
+    expect(activeHandoverCodes(order)).toEqual({ pickupPin: '4821', deliveryPin: '7310' });
+  });
+
+  it('keeps only the delivery PIN once collected or before a rider is assigned', () => {
+    expect(activeHandoverCodes({ ...order, status: 'PICKED_UP' })).toEqual({ pickupPin: null, deliveryPin: '7310' });
+    expect(activeHandoverCodes({ ...order, riderId: null })).toEqual({ pickupPin: null, deliveryPin: '7310' });
+  });
+
+  it('gives nothing for a finished order', () => {
+    for (const status of ['DELIVERED', 'CANCELLED']) {
+      expect(activeHandoverCodes({ ...order, status })).toEqual({ pickupPin: null, deliveryPin: null });
+    }
+  });
+});
 
 const ready = { status: 'READY', riderId: 'r1', pickupPin: '4821' };
 

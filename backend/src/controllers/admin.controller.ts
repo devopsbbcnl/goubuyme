@@ -22,6 +22,7 @@ import { recordOnboardingEvent } from '../services/onboarding.service';
 import { linkLeadForUser } from '../services/crm/lead.service';
 import { recordError } from '../utils/recordError';
 import { deletedVendorName } from '../utils/deletedVendorName';
+import { activeHandoverCodes } from '../services/pickupPin';
 import fs from 'fs';
 import path from 'path';
 import readline from 'readline';
@@ -838,6 +839,9 @@ export const getAdminOrderDetail = catchAsync(async (req: Request, res: Response
       creditIssued: true,
       statusChangedAt: true,
       riderAssignedAt: true,
+      riderId: true,
+      deliveryPin: true,
+      pickupPin: true,
       events: {
         select: {
           id: true, type: true, fromStatus: true, toStatus: true,
@@ -857,7 +861,15 @@ export const getAdminOrderDetail = catchAsync(async (req: Request, res: Response
   const actorName = new Map(actors.map((a) => [a.id, a.name]));
   const events = order.events.map((e) => ({ ...e, actorName: e.actorId ? actorName.get(e.actorId) ?? null : null }));
 
-  return apiResponse.success(res, 'Order detail fetched.', { ...order, events });
+  // Whoever holds the delivery PIN can get the order marked delivered, so support staff
+  // (read-only) never receive the codes.
+  const { deliveryPin, pickupPin, riderId, ...rest } = order;
+  const role = (req as AuthRequest).user?.role;
+  const handoverCodes = role === 'SUPER_ADMIN' || role === 'OPERATIONS_ADMIN'
+    ? activeHandoverCodes({ status: order.status, riderId, pickupPin, deliveryPin })
+    : null;
+
+  return apiResponse.success(res, 'Order detail fetched.', { ...rest, events, handoverCodes });
 });
 
 // GET /admin/payouts

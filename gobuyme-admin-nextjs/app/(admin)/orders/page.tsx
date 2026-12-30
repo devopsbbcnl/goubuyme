@@ -52,6 +52,7 @@ interface OrderDetail {
   updatedAt: string;
   creditIssued: number;
   events: OrderEvent[];
+  handoverCodes: { deliveryPin: string | null; pickupPin: string | null } | null;
   customer: {
     id: string;
     user: {
@@ -401,6 +402,24 @@ export default function OrdersPage() {
             {actionMessage && (
               <div style={{ fontSize: 13, color: T.success, background: T.successBg, borderRadius: 4, padding: '8px 12px' }}>
                 {actionMessage}
+              </div>
+            )}
+
+            {detail.handoverCodes && (
+              <div>
+                <SectionHead label="Handover codes" T={T} />
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
+                  {[
+                    { label: 'Customer delivery PIN', code: detail.handoverCodes.deliveryPin, help: 'The customer gives this to the rider at the door.' },
+                    { label: 'Rider pickup code', code: detail.handoverCodes.pickupPin, help: 'The rider shows this to the vendor at the counter.' },
+                  ].map(c => (
+                    <div key={c.label} style={{ background: T.surface2, borderRadius: 4, padding: '12px 14px' }}>
+                      <div style={{ fontSize: 11, color: T.textSec, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.4px', marginBottom: 4 }}>{c.label}</div>
+                      <div style={{ fontSize: 22, fontWeight: 800, color: c.code ? T.primary : T.textMuted, letterSpacing: c.code ? '4px' : 0 }}>{c.code ?? '—'}</div>
+                      <div style={{ fontSize: 12, color: T.textSec, marginTop: 4 }}>{c.code ? c.help : 'No active code at this stage.'}</div>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
 

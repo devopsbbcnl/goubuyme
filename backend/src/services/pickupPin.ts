@@ -14,6 +14,19 @@ export interface HandoverOrder {
   pickupPin: string | null;
 }
 
+/**
+ * The codes on an order that can still be used, for staff helping with a handover. A spent or
+ * irrelevant code is null: the delivery PIN stays on the row after delivery, so status decides.
+ */
+export function activeHandoverCodes(order: HandoverOrder & { deliveryPin: string | null }) {
+  const closed = order.status === 'DELIVERED' || order.status === 'CANCELLED';
+  const collected = order.status === 'PICKED_UP' || order.status === 'IN_TRANSIT';
+  return {
+    deliveryPin: closed ? null : order.deliveryPin,
+    pickupPin: closed || collected || !order.riderId ? null : order.pickupPin,
+  };
+}
+
 /** Why the vendor can't hand this order over with the code given, or null when they can. */
 export function handoverError(order: HandoverOrder, supplied: unknown): string | null {
   if (order.status !== 'READY') return `This order can't be handed over (it is ${order.status}).`;
