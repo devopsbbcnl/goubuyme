@@ -8,8 +8,8 @@ import { catchAsync } from '../utils/catchAsync';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { reviewVendorFilter } from '../services/reviewAccess';
 import { haversineDistance, estimateDeliveryMinutes } from '../services/distance.service';
-import { calcRiderEarning } from '../services/payout.service';
-import { companyForNewEarning, riderMayAddPayoutAccount, FLEET_RIDER_ACCOUNT_REFUSAL } from '../services/fleetPayout.rules';
+import { payOrderInstantly, payWaitingInstantly, recordDeliveryPayables } from '../services/payout.service';
+import { riderMayAddPayoutAccount, FLEET_RIDER_ACCOUNT_REFUSAL } from '../services/fleetPayout.rules';
 import { OrderActorType, OrderEventType, OrderStatus } from '@prisma/client';
 import { recordOrderEvent, transitionOrder } from '../services/orderLifecycle.service';
 import { getIO } from '../config/socket';
@@ -336,6 +336,7 @@ export const acceptJob = catchAsync(async (req: AuthRequest, res: Response) => {
     customerName: order.customer.user.name,
     customerPhone: order.customer.user.phone ?? null,
     customerAddress: order.deliveryAddress,
+    note: order.note,
     customerLat: order.deliveryLatitude,
     customerLng: order.deliveryLongitude,
     vendorName: order.vendor.businessName,
@@ -356,7 +357,7 @@ export const getActiveDelivery = catchAsync(async (req: AuthRequest, res: Respon
     where: { riderId: rider.id, status: { in: [OrderStatus.READY, OrderStatus.PICKED_UP] } },
     select: {
       id: true, orderNumber: true, status: true, deliveryFee: true, originalDeliveryFee: true,
-      deliveryAddress: true, deliveryLatitude: true, deliveryLongitude: true, pickupPin: true,
+      deliveryAddress: true, deliveryLatitude: true, deliveryLongitude: true, pickupPin: true, note: true,
       vendor: { select: { businessName: true, latitude: true, longitude: true } },
       customer: { include: { user: { select: { name: true, phone: true } } } },
     },
@@ -442,26 +443,9 @@ export const updateDeliveryStatus = catchAsync(async (req: AuthRequest, res: Res
   if (!previous) return apiResponse.error(res, 'This delivery just changed. Refresh and try again.', 409);
 
   if (requestedStatus === 'DELIVERED') {
-    // Pay the rider off the true (pre-discount) delivery cost. When delivery was free for the
-    // customer (threshold or referral credit), the platform absorbs it — the rider still earns.
-    const { grossAmount, platformCut, netAmount } = calcRiderEarning(order.originalDeliveryFee);
-    await Promise.all([
-      prisma.earning.create({
-        // A fleet rider's earning is paid to their company, fixed now so leaving the fleet later doesn't move it.
-        data: { riderId: rider.id, orderId, grossAmount, platformCut, netAmount, companyId: companyForNewEarning(rider) },
-      }),
-      prisma.vendorPayout.create({
-        data: {
-          vendorId: order.vendorId,
-          orderId,
-          subtotal: order.subtotal,
-          platformFee: order.platformFee,
-          netAmount: order.subtotal - order.platformFee,
-          commissionTier: order.vendor.commissionTier,
-        },
-      }),
-      prisma.rider.update({ where: { id: rider.id }, data: { isAvailable: true } }),
-    ]);
+    await recordDeliveryPayables(orderId);
+    await prisma.rider.update({ where: { id: rider.id }, data: { isAvailable: true } });
+    payOrderInstantly(orderId);
 
     notifyUser(order.customer.user.id, {
       role: 'CUSTOMER',
@@ -664,6 +648,7 @@ export const savePayoutAccount = catchAsync(async (req: AuthRequest, res: Respon
     },
   });
 
+  payWaitingInstantly(`r_${rider.id}`);
   return apiResponse.success(res, 'Payout account saved.', {
     id: account.id,
     bankName: account.bankName,

@@ -6,6 +6,7 @@ import { sendWebPush } from './webPush.service';
 import { sendVendorNewOrderEmail } from './email.service';
 import { vendorOrderContacts } from './vendorRecipients';
 import { recordError } from '../utils/recordError';
+import { itemLine } from './orderItems';
 
 // Tells the vendor a new order is waiting. Called once per order, and only when the order is
 // really theirs to prepare: at creation for cash-on-delivery / store-credit orders, and from
@@ -21,7 +22,15 @@ export async function alertVendorOfNewOrder(orderId: string): Promise<void> {
     if (!order) return;
 
     try {
-      getIO().of('/orders').to(`vendor:${order.vendorId}`).emit('order:new', { order });
+      // Never send the handover codes to the vendor: the delivery PIN is the customer's, and the
+      // pickup code is what the vendor checks the rider against. The apps build their list from
+      // name and quantity, so the extras travel in the name.
+      const { deliveryPin, pickupPin, ...safe } = order;
+      const items = order.items.map((i) => {
+        const extras = itemLine({ ...i, name: '', quantity: i.quantity }).replace(/^ x\d+ ?/, '');
+        return { ...i, name: extras ? `${i.name} ${extras}` : i.name };
+      });
+      getIO().of('/orders').to(`vendor:${order.vendorId}`).emit('order:new', { order: { ...safe, items } });
     } catch { /* socket may not be connected */ }
 
     const payload = {

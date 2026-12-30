@@ -53,6 +53,7 @@ interface OrderDetail {
   creditIssued: number;
   events: OrderEvent[];
   handoverCodes: { deliveryPin: string | null; pickupPin: string | null } | null;
+  payouts: Array<{ party: string; name: string; amount: number; status: string; hasAccount: boolean; note: string | null }> | null;
   customer: {
     id: string;
     user: {
@@ -205,10 +206,33 @@ export default function OrdersPage() {
     } catch { /* detail stays as-is; the success message still shows */ }
   };
 
+  const [paying, setPaying] = useState(false);
+  const [payError, setPayError] = useState<string | null>(null);
+
+  // A real transfer, so it is confirmed first. Cash orders are flagged: the rider holds that money.
+  const payOrder = async () => {
+    if (!detail) return;
+    const cash = detail.paymentMethod === 'CASH_ON_DELIVERY'
+      ? '\n\nThis was a CASH order. Only continue if the cash has been handed in to GoBuyMe.'
+      : '';
+    if (!window.confirm(`Send the money owed for ${detail.orderNumber} to the bank accounts now? This cannot be undone.${cash}`)) return;
+    setPaying(true);
+    setPayError(null);
+    try {
+      const res = await api.post<{ message: string }>(`/admin/orders/${detail.id}/payout`, {});
+      await refreshAfterAction(res.message);
+    } catch (e) {
+      setPayError(e instanceof Error ? e.message : 'Payout failed.');
+    } finally {
+      setPaying(false);
+    }
+  };
+
   const openDetail = async (id: string) => {
     setDetailOpen(true);
     setDetail(null);
     setActionMessage(null);
+    setPayError(null);
     setDetailLoading(true);
     try {
       const res = await api.get<{ data: OrderDetail }>(`/admin/orders/${id}`);
@@ -405,6 +429,40 @@ export default function OrdersPage() {
               </div>
             )}
 
+            {detail.payouts && detail.status === 'DELIVERED' && (
+              <div>
+                <SectionHead label="Payouts" T={T} />
+                <div style={{ background: T.surface2, borderRadius: 4, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  {detail.payouts.length === 0 && (
+                    <div style={{ fontSize: 13, color: T.textSec }}>Nothing recorded for this order yet.</div>
+                  )}
+                  {detail.payouts.map(p => (
+                    <div key={p.party} style={{ display: 'flex', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                      <div>
+                        <div style={{ fontSize: 13, fontWeight: 700, color: T.text }}>{p.party}: {p.name}</div>
+                        {p.status !== 'COMPLETED' && !p.hasAccount && <div style={{ fontSize: 12, color: T.error }}>No bank account saved</div>}
+                        {p.status !== 'COMPLETED' && p.note && <div style={{ fontSize: 12, color: T.textSec }}>{p.note}</div>}
+                      </div>
+                      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                        <span style={{ fontSize: 14, fontWeight: 800, color: T.text }}>{fmtCurrency(p.amount)}</span>
+                        <Badge status={p.status as React.ComponentProps<typeof Badge>['status']} />
+                      </div>
+                    </div>
+                  ))}
+                  {payError && <div style={{ fontSize: 13, color: T.error }}>{payError}</div>}
+                  {(detail.payouts.length === 0 || detail.payouts.some(p => p.status === 'PENDING' || p.status === 'FAILED')) && (
+                    <button
+                      onClick={payOrder}
+                      disabled={paying}
+                      style={{ alignSelf: 'flex-start', padding: '8px 16px', borderRadius: 4, border: 'none', background: T.primary, color: '#fff', fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: paying ? 'default' : 'pointer', opacity: paying ? 0.6 : 1 }}
+                    >
+                      {paying ? 'Sending...' : 'Pay now'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
             {detail.handoverCodes && (
               <div>
                 <SectionHead label="Handover codes" T={T} />
@@ -572,11 +630,16 @@ export default function OrdersPage() {
                       <tr key={item.id} style={{ borderTop: `1px solid ${T.border}` }}>
                         <td style={{ padding: '12px', fontSize: 13, fontWeight: 700, color: T.text }}>
                           {item.name}
-                          {(item.selections ?? []).map((s, si) => (
-                            <div key={si} style={{ fontSize: 12, fontWeight: 400, color: T.textSec, marginTop: 2 }}>
-                              + {s.label}{s.price > 0 ? ` (${fmtCurrency(s.price)})` : ''}
+                          {(item.selections ?? []).length > 0 && (
+                            <div style={{ fontSize: 12, fontWeight: 400, color: T.textSec, marginTop: 4 }}>
+                              <div>Base item {fmtCurrency(item.price - (item.selections ?? []).reduce((sum, s) => sum + s.price, 0))}{item.quantity > 1 ? `, each of the ${item.quantity} with:` : ', with:'}</div>
+                              {(item.selections ?? []).map((s, si) => (
+                                <div key={si} style={{ marginTop: 2 }}>
+                                  + {s.label} ({s.price > 0 ? fmtCurrency(s.price) : 'free'})
+                                </div>
+                              ))}
                             </div>
-                          ))}
+                          )}
                           <div style={{ fontSize: 11, color: T.textMuted, marginTop: 2 }}>{item.menuItemId}</div>
                         </td>
                         <td style={{ padding: '12px', fontSize: 13, color: T.textSec }}>{item.menuItem.category ?? '-'}</td>

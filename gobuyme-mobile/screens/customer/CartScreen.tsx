@@ -18,6 +18,7 @@ export default function CartScreen() {
   const { carts, addItem, getItems, getTotal } = useCart();
   const { vendorId } = useLocalSearchParams<{ vendorId: string }>();
   const [note, setNote] = useState('');
+  // The server caps the note at 300 characters.
 
   const vid = vendorId ?? '';
   const items = getItems(vid);
@@ -93,6 +94,7 @@ export default function CartScreen() {
           <TextInput
             value={note}
             onChangeText={setNote}
+            maxLength={300}
             placeholder="E.g. gate code, floor number..."
             placeholderTextColor={T.textMuted}
             style={[styles.noteInput, { color: T.text }]}
@@ -115,7 +117,7 @@ export default function CartScreen() {
           <Text style={[styles.totalLabel, { color: T.text }]}>Subtotal</Text>
           <Text style={[styles.totalVal, { color: T.primary }]}>₦{total.toLocaleString()}</Text>
         </View>
-        <PrimaryButton onPress={() => router.push({ pathname: '/checkout', params: { vendorId: vid } })}>
+        <PrimaryButton onPress={() => router.push({ pathname: '/checkout', params: { vendorId: vid, note: note.trim() } })}>
           Proceed to Checkout
         </PrimaryButton>
       </View>

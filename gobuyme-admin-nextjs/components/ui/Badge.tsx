@@ -5,6 +5,7 @@ type Status =
   | 'DELIVERED' | 'IN_TRANSIT' | 'PREPARING' | 'CANCELLED'
   | 'CONFIRMED' | 'READY' | 'PICKED_UP'
   | 'PAID' | 'FAILED' | 'REFUNDED'
+  | 'PROCESSING' | 'COMPLETED'
   | 'ONLINE' | 'OFFLINE'
   | 'AVAILABLE' | 'UNAVAILABLE';
 
@@ -26,6 +27,8 @@ export function Badge({ status }: { status: Status }) {
     PAID:       { color: T.success, bg: T.successBg, label: 'Paid' },
     FAILED:     { color: T.error,   bg: T.errorBg,   label: 'Failed' },
     REFUNDED:   { color: T.info,    bg: T.infoBg,    label: 'Refunded' },
+    PROCESSING: { color: T.info,    bg: T.infoBg,    label: 'Processing' },
+    COMPLETED:  { color: T.success, bg: T.successBg, label: 'Paid' },
     ONLINE:     { color: T.success, bg: T.successBg, label: 'Online' },
     OFFLINE:    { color: T.textSec, bg: T.surface3,  label: 'Offline' },
     AVAILABLE:  { color: T.success, bg: T.successBg, label: 'Available' },

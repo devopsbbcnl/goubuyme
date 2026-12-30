@@ -42,7 +42,7 @@ export const exportMyData = catchAsync(async (req: AuthRequest, res: Response) =
           where: { customerId: customer.id },
           orderBy: { createdAt: 'desc' },
           take: 1000,
-          include: { items: { select: { name: true, quantity: true, price: true } } },
+          include: { items: { select: { name: true, quantity: true, price: true, selections: true } } },
         }),
       ])
     : [[], 0, []];

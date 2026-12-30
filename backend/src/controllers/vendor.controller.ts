@@ -34,7 +34,9 @@ const viewer = (req: Request) => (req as AuthRequest).user;
 import { parseTimeToMinutes } from '../services/storeHours.service';
 import { recordSearchMiss } from '../services/data/searchMiss';
 import { getVendorVocabulary } from '../config/vendorTerminology';
+import { payWaitingInstantly } from '../services/payout.service';
 import { actingVendorWhere } from '../middleware/vendorContext';
+import { itemLine } from '../services/orderItems';
 import { branchBusinessName, syncBranchesWithParent } from '../services/branch.service';
 import { pushSubscriptionProblem } from '../services/webPushRules';
 
@@ -653,7 +655,7 @@ export const getMyOrders = catchAsync(async (req: AuthRequest, res: Response) =>
       where,
       include: {
         customer: { include: { user: { select: { name: true, phone: true } } } },
-        items: { select: { name: true, quantity: true } },
+        items: { select: { name: true, quantity: true, selections: true } },
         rider: { select: { user: { select: { name: true } } } },
       },
       orderBy: { createdAt: 'desc' },
@@ -668,7 +670,7 @@ export const getMyOrders = catchAsync(async (req: AuthRequest, res: Response) =>
     orderNumber: o.orderNumber,
     customer: o.customer.user.name,
     customerPhone: customerPhoneForVendor(o.status, o.customer.user.phone),
-    items: o.items.map(i => `${i.name} x${i.quantity}`),
+    items: o.items.map(itemLine),
     subtotal: o.subtotal,
     platformFee: o.platformFee,
     netAmount: Math.round((o.subtotal - o.platformFee) * 100) / 100,
@@ -1399,6 +1401,9 @@ export const savePayoutAccount = catchAsync(async (req: AuthRequest, res: Respon
     },
   });
 
+  // Branches are paid into the main business's account, so send theirs too.
+  const locations = await prisma.vendor.findMany({ where: { OR: [{ id: vendor.id }, { parentVendorId: vendor.id }] }, select: { id: true } });
+  for (const l of locations) payWaitingInstantly(`v_${l.id}`);
   return apiResponse.success(res, 'Payout account saved.', {
     id: account.id,
     bankName: account.bankName,

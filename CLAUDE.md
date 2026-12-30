@@ -61,7 +61,7 @@ npx prisma migrate dev  # apply pending migrations
 | Logging | Winston + Daily Rotate File |
 | Monitoring | Sentry v8 |
 | Push notifications | Expo Server SDK |
-| Scheduled jobs | node-cron (same-day payout batch 7 PM Lagos time) |
+| Scheduled jobs | node-cron |
 
 ### Environment variables (`backend/.env`)
 
@@ -86,7 +86,7 @@ RIDER_NET_CUT=0.85
 PLATFORM_CUT=0.15
 COMMISSION_TIER_1_RATE=0.03
 COMMISSION_TIER_2_RATE=0.075
-PAYOUT_CRON_SCHEDULE="0 19 * * *"
+INSTANT_PAYOUTS_ENABLED=false
 DEFAULT_VENDOR_RADIUS_KM=10
 ```
 
@@ -132,8 +132,9 @@ Supporting: `Cart` · `CartItem` · `Address` · `VendorPromotion` · `VendorDoc
 
 - Rider cut: 85% of delivery fee per order
 - Platform cut: 15% of delivery fee
-- Same-day batch job runs at 7 PM Lagos time via node-cron (balance checked first)
-- `PayoutBatch` records aggregate daily payouts for vendors and riders
+- **Instant payouts (2026-12-30, ported from 4FG Monitor); there is no scheduled payout run** (owner decision). Delivery sends each payee's share when `INSTANT_PAYOUTS_ENABLED=true` and the order was paid online. Cash orders wait for a super admin.
+- All transfers go through `services/payout.service.ts`: claim records, write a `PayoutBatch` with a unique `reference`, then send. Never call Paystack's transfer API elsewhere, and never re-send `PROCESSING` money. A reconciler (every 5 min) and the webhook confirm outcomes.
+- Failed or unsent money: admin order detail or Payouts **Pay now** (super admin); saving a bank account sends what was waiting.
 
 ---
 
@@ -247,7 +248,7 @@ NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET=...
 ### Backend services
 - Commission calculation (TIER_1 3%, TIER_2 7.5%)
 - Delivery fee calculation by distance
-- Same-day payout batch (node-cron 7 PM Lagos time)
+- Instant payouts on delivery
 - Referral credits (free delivery for successful referrals)
 - Push notifications (Expo Server SDK)
 - Transactional email (Resend: welcome, OTP, notifications)
@@ -338,7 +339,7 @@ Built 2026-12-23. On the admin Vendors page, the vendor detail lets OPERATIONS_A
 Owner decision 2026-12-25. A logistics company owns the payout account for its whole fleet; it pays its riders on its own arrangements.
 - A rider in a fleet (`Rider.companyId` set) cannot add a bank account: `POST /riders/me/payout-account` returns 403, `GET` returns null. An account saved before joining is kept, unused, and is used again if they leave.
 - Each `Earning` records the fleet at delivery time (`Earning.companyId`, migration `20261225100000_company_payouts`), so joining or leaving later never moves money already earned. Earnings from before this change have no company and still go to the rider.
-- The 7 PM batch and admin Pay Now pay a fleet's earnings in one transfer to the company's account (`PayoutBatch.companyId`); independent riders are paid as before. Rules in `services/fleetPayout.rules.ts` (unit-tested).
+- Instant payout and admin Pay Now pay a fleet's earnings in one transfer to the company's account (`PayoutBatch.companyId`); independent riders are paid as before. Rules in `services/fleetPayout.rules.ts` (unit-tested).
 - Company endpoints: `GET/POST /company/me/payout-account` (POST needs MFA when enabled), `GET /company/me/payouts?days=` (owed, paid, per-rider totals, history). Riders see where they are paid via `payoutVia` on `/riders/me/stats` and `/riders/me/earnings`.
 - Apps: mobile company tab `(company)/payouts` (`components/payout/BankAccountForm.tsx`), web `/company/payouts` (shared `PayoutAccountForm`), admin Payouts shows "Company" rows (`c_<id>`), admin Companies shows the masked account and amount waiting.
 

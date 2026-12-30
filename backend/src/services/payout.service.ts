@@ -1,11 +1,18 @@
+import { randomUUID } from 'crypto';
+import { PayoutStatus, Prisma } from '@prisma/client';
 import prisma from '../config/db';
 import logger from '../utils/logger';
 import { recordError } from '../utils/recordError';
-import { PayoutStatus } from '@prisma/client';
 import { notifyUser } from './notification.service';
-import { initiateTransfer, getNgnBalance } from './paystack.service';
+import { getNgnBalance } from './paystack.service';
+import { findTransfer, findTransferByCode, PaystackError, sendTransfer } from './paystack.transfers';
 import { sendTelegramAlert } from './telegram.service';
-import { groupEarningsByPayee, roundMoney } from './fleetPayout.rules';
+import { companyForNewEarning, groupEarningsByPayee, roundMoney } from './fleetPayout.rules';
+import { instantPayoutsEnabled, mayPayAutomatically, transferState } from './payout.rules';
+
+// Every transfer, whether instant or an admin's click, goes through here:
+// claim the records, write the batch with its reference, then send. Records that are claimed can't
+// be claimed again, and a reference can't be paid twice.
 
 const RIDER_NET_CUT = parseFloat(process.env.RIDER_NET_CUT || '0.85');
 const RIDER_PLATFORM_CUT = parseFloat(process.env.RIDER_PLATFORM_CUT || '0.15');
@@ -16,284 +23,400 @@ export const calcRiderEarning = (deliveryFee: number) => ({
   netAmount: Math.round(deliveryFee * RIDER_NET_CUT * 100) / 100,
 });
 
-/**
- * Warn before paying out when the Paystack balance can't cover what is owed. The same-day batch
- * runs before that day's card payments settle into the balance, so it relies on a buffer.
- * The batch still runs: transfers go out until the money runs short and the rest are marked FAILED.
- */
-const checkBalanceCoversBatch = async (): Promise<void> => {
+/** Money not yet sent. PROCESSING is deliberately absent: it is already on its way. */
+const UNSENT: PayoutStatus[] = [PayoutStatus.PENDING, PayoutStatus.FAILED];
+
+/** What a delivered order owes the vendor and rider. Safe to call again: both are unique per order. */
+export async function recordDeliveryPayables(orderId: string): Promise<void> {
+  const order = await prisma.order.findUnique({
+    where: { id: orderId },
+    include: { vendor: { select: { commissionTier: true } }, rider: { select: { id: true, companyId: true } } },
+  });
+  if (!order || order.status !== 'DELIVERED') return;
+
+  // The rider is paid off the true (pre-discount) delivery cost. When delivery was free for the
+  // customer, the platform absorbs it: the rider still earns.
+  if (order.rider) {
+    await prisma.earning.upsert({
+      where: { orderId },
+      update: {},
+      // A fleet rider's earning is paid to their company, fixed now so leaving the fleet later doesn't move it.
+      create: { riderId: order.rider.id, orderId, ...calcRiderEarning(order.originalDeliveryFee), companyId: companyForNewEarning(order.rider) },
+    });
+  }
+  await prisma.vendorPayout.upsert({
+    where: { orderId },
+    update: {},
+    create: {
+      vendorId: order.vendorId,
+      orderId,
+      subtotal: order.subtotal,
+      platformFee: order.platformFee,
+      netAmount: order.subtotal - order.platformFee,
+      commissionTier: order.vendor.commissionTier,
+    },
+  });
+}
+
+export interface PayoutOptions {
+  /** Only this order's money. */
+  orderId?: string;
+  /** Only this payee: `v_<vendorId>`, `r_<riderId>` or `c_<companyId>`. */
+  payee?: string;
+  /** Set when a person asked for it. A person may release cash orders; nothing automatic does. */
+  actorId?: string;
+}
+
+export interface PayoutResult {
+  payee: string;
+  name: string;
+  amount: number;
+  outcome: 'SENT' | 'COMPLETED' | 'FAILED' | 'UNCONFIRMED' | 'NO_ACCOUNT';
+  reason?: string;
+}
+
+interface Due {
+  payee: string;
+  name: string;
+  recipientCode: string | null;
+  companyId: string | null;
+  /** The account to tell when there's nowhere to send the money. */
+  userId: string;
+  earningIds: string[];
+  vendorPayoutIds: string[];
+  amount: number;
+  platform: number;
+}
+
+async function findDue(opts: PayoutOptions): Promise<Due[]> {
+  const where = { payoutStatus: { in: UNSENT }, netAmount: { gt: 0 }, ...(opts.orderId ? { orderId: opts.orderId } : {}) };
+  const [allEarnings, allVendorPayouts] = await Promise.all([
+    prisma.earning.findMany({
+      where,
+      include: {
+        rider: { include: { payoutAccount: true, user: { select: { name: true } } } },
+        company: { include: { payoutAccount: true } },
+      },
+    }),
+    prisma.vendorPayout.findMany({
+      where,
+      include: { vendor: { include: { payoutAccount: true, parent: { include: { payoutAccount: true } } } } },
+    }),
+  ]);
+  const orders = await prisma.order.findMany({
+    where: { id: { in: [...allEarnings, ...allVendorPayouts].map((r) => r.orderId) } },
+    select: { id: true, paymentStatus: true, paymentMethod: true },
+  });
+  const paid = new Set(orders.filter(mayPayAutomatically).map((o) => o.id));
+  const allowed = (r: { orderId: string }) => !!opts.actorId || paid.has(r.orderId);
+
+  const due: Due[] = [];
+  for (const [key, { payee, earnings }] of groupEarningsByPayee(allEarnings.filter(allowed))) {
+    const first = earnings[0];
+    const company = payee.kind === 'COMPANY' ? first.company! : null;
+    due.push({
+      payee: key,
+      name: company ? company.companyName : first.rider.user.name,
+      recipientCode: (company ? company.payoutAccount : first.rider.payoutAccount)?.paystackRecipientCode ?? null,
+      companyId: company?.id ?? null,
+      userId: company ? company.userId : first.rider.userId,
+      earningIds: earnings.map((e) => e.id),
+      vendorPayoutIds: [],
+      amount: roundMoney(earnings.reduce((s, e) => s + e.netAmount, 0)),
+      platform: roundMoney(earnings.reduce((s, e) => s + e.platformCut, 0)),
+    });
+  }
+
+  const byVendor = new Map<string, typeof allVendorPayouts>();
+  for (const vp of allVendorPayouts.filter(allowed)) byVendor.set(vp.vendorId, [...(byVendor.get(vp.vendorId) ?? []), vp]);
+  for (const [vendorId, payouts] of byVendor) {
+    const { vendor } = payouts[0];
+    due.push({
+      payee: `v_${vendorId}`,
+      name: vendor.businessName,
+      // A branch is paid into its main business's account.
+      recipientCode: (vendor.payoutAccount ?? vendor.parent?.payoutAccount)?.paystackRecipientCode ?? null,
+      companyId: null,
+      userId: vendor.userId,
+      earningIds: [],
+      vendorPayoutIds: payouts.map((p) => p.id),
+      amount: roundMoney(payouts.reduce((s, p) => s + p.netAmount, 0)),
+      platform: roundMoney(payouts.reduce((s, p) => s + p.platformFee, 0)),
+    });
+  }
+  return opts.payee ? due.filter((d) => d.payee === opts.payee) : due;
+}
+
+class ClaimLost extends Error {}
+
+/** Lock the records into a batch. Null when someone else claimed any of them first. */
+async function claim(due: Due, actorId?: string): Promise<string | null> {
   try {
+    return await prisma.$transaction(async (tx) => {
+      const isVendor = due.vendorPayoutIds.length > 0;
+      const batch = await tx.payoutBatch.create({
+        data: {
+          batchDate: new Date(),
+          status: PayoutStatus.PENDING,
+          reference: `po_${randomUUID().replace(/-/g, '')}`,
+          recipientCode: due.recipientCode,
+          initiatedById: actorId ?? null,
+          companyId: due.companyId,
+          totalRiderPayout: isVendor ? 0 : due.amount,
+          totalVendorPayout: isVendor ? due.amount : 0,
+          totalPlatformRevenue: due.platform,
+        },
+      });
+      const ids = isVendor ? due.vendorPayoutIds : due.earningIds;
+      const args = {
+        where: { id: { in: ids }, payoutStatus: { in: UNSENT } },
+        data: { payoutStatus: PayoutStatus.PROCESSING, payoutBatchId: batch.id },
+      };
+      const { count } = isVendor ? await tx.vendorPayout.updateMany(args) : await tx.earning.updateMany(args);
+      if (count !== ids.length) throw new ClaimLost();
+      return batch.id;
+    });
+  } catch (err) {
+    if (err instanceof ClaimLost) return null;
+    throw err;
+  }
+}
+
+/** Claim and send everything due that matches. One transfer per payee. */
+export async function payOut(opts: PayoutOptions = {}): Promise<PayoutResult[]> {
+  const results: PayoutResult[] = [];
+  for (const due of await findDue(opts)) {
+    const base = { payee: due.payee, name: due.name, amount: due.amount };
+    if (!due.recipientCode) {
+      results.push({ ...base, outcome: 'NO_ACCOUNT', reason: 'No bank account saved' });
+      if (!opts.actorId) {
+        notifyUser(due.userId, {
+          title: 'Add a bank account to get paid',
+          body: `₦${due.amount.toLocaleString()} is waiting. Add your bank account and it will be sent.`,
+          type: 'payout',
+          data: { amount: due.amount },
+        }).catch(() => {});
+      }
+      continue;
+    }
+    try {
+      const batchId = await claim(due, opts.actorId);
+      if (batchId) results.push({ ...base, ...(await sendBatch(batchId)) });
+    } catch (err) {
+      // One payee's problem must not stop the others being paid.
+      recordError('payout', `Payout to ${due.name} failed`, err, { payee: due.payee, amount: due.amount });
+      results.push({ ...base, outcome: 'UNCONFIRMED', reason: 'Something went wrong. It will be checked again.' });
+    }
+  }
+  return results;
+}
+
+type SendOutcome = Pick<PayoutResult, 'outcome' | 'reason'>;
+
+/**
+ * Send (or re-send) one batch. It asks Paystack whether the reference exists before sending, and
+ * only calls a transfer failed once Paystack has refused it and has no record of it.
+ */
+export async function sendBatch(batchId: string): Promise<SendOutcome> {
+  const batch = await prisma.payoutBatch.findUniqueOrThrow({ where: { id: batchId } });
+  if (!batch.reference || !batch.recipientCode || batch.status === PayoutStatus.COMPLETED || batch.status === PayoutStatus.FAILED) {
+    return { outcome: batch.status === PayoutStatus.COMPLETED ? 'COMPLETED' : 'UNCONFIRMED' };
+  }
+  const unconfirmed = async (reason: string): Promise<SendOutcome> => {
+    await prisma.payoutBatch.update({ where: { id: batchId }, data: { failureReason: reason.slice(0, 500) } });
+    return { outcome: 'UNCONFIRMED', reason };
+  };
+
+  let existing;
+  try {
+    existing = await findTransfer(batch.reference);
+  } catch (err) {
+    return unconfirmed(`Could not check with Paystack: ${(err as Error).message}`);
+  }
+  if (existing) return applyTransferStatus(batchId, existing.status, existing.transfer_code);
+
+  try {
+    const transfer = await sendTransfer({
+      recipientCode: batch.recipientCode,
+      amountNaira: roundMoney(batch.totalRiderPayout + batch.totalVendorPayout),
+      reference: batch.reference,
+      reason: 'GoBuyMe payout',
+    });
+    return applyTransferStatus(batchId, transfer.status, transfer.transfer_code);
+  } catch (err) {
+    const refused = err instanceof PaystackError && !err.indeterminate;
+    const message = (err as Error).message;
+    if (!refused || (await findTransfer(batch.reference).catch(() => undefined)) !== null) return unconfirmed(message);
+    recordError('payout', 'Paystack refused a payout', err, { batchId });
+    return applyTransferStatus(batchId, 'failed', undefined, message);
+  }
+}
+
+/**
+ * Record what Paystack says about a batch. The webhook, the reconciler and the sender can all
+ * report the same thing, so each change is guarded and notifies once.
+ */
+export async function applyTransferStatus(batchId: string, paystackStatus: string, transferCode?: string, reason?: string): Promise<SendOutcome> {
+  const state = transferState(paystackStatus);
+  const code = transferCode ? { paystackBatchRef: transferCode } : {};
+
+  if (state === 'PROCESSING') {
+    const note = paystackStatus === 'otp'
+      ? 'Paystack is asking for an OTP. Turn off transfer OTP in the Paystack dashboard.'
+      : null;
+    const { count } = await prisma.payoutBatch.updateMany({
+      where: { id: batchId, status: PayoutStatus.PENDING },
+      data: { status: PayoutStatus.PROCESSING, failureReason: note, ...code },
+    });
+    if (count) await notifyPayees(batchId, 'SENT');
+    return { outcome: 'SENT', ...(note ? { reason: note } : {}) };
+  }
+
+  if (state === 'COMPLETED') {
+    const { count } = await prisma.payoutBatch.updateMany({
+      where: { id: batchId, status: { not: PayoutStatus.COMPLETED } },
+      data: { status: PayoutStatus.COMPLETED, processedAt: new Date(), failureReason: null, ...code },
+    });
+    if (count) {
+      await setRecords(batchId, PayoutStatus.COMPLETED);
+      await notifyPayees(batchId, 'COMPLETED');
+    }
+    return { outcome: 'COMPLETED' };
+  }
+
+  const why = reason ?? `Transfer ${paystackStatus} by Paystack`;
+  // Only a reversal can undo a completed transfer; a late "failed" report cannot.
+  const notFrom = paystackStatus === 'reversed' ? [PayoutStatus.FAILED] : [PayoutStatus.FAILED, PayoutStatus.COMPLETED];
+  const { count } = await prisma.payoutBatch.updateMany({
+    where: { id: batchId, status: { notIn: notFrom } },
+    data: { status: PayoutStatus.FAILED, failureReason: why.slice(0, 500), ...code },
+  });
+  if (count) await setRecords(batchId, PayoutStatus.FAILED);
+  return { outcome: 'FAILED', reason: why };
+}
+
+const setRecords = (batchId: string, payoutStatus: PayoutStatus) =>
+  Promise.all([
+    prisma.earning.updateMany({ where: { payoutBatchId: batchId }, data: { payoutStatus } }),
+    prisma.vendorPayout.updateMany({ where: { payoutBatchId: batchId }, data: { payoutStatus } }),
+  ]);
+
+async function notifyPayees(batchId: string, stage: 'SENT' | 'COMPLETED'): Promise<void> {
+  try {
+    const batch = await prisma.payoutBatch.findUniqueOrThrow({
+      where: { id: batchId },
+      include: {
+        riderEarnings: { include: { rider: { select: { userId: true } } } },
+        vendorPayouts: { include: { vendor: { select: { userId: true } } } },
+        company: { select: { userId: true, companyName: true } },
+      },
+    });
+    const amount = roundMoney(batch.totalRiderPayout + batch.totalVendorPayout);
+    const money = `₦${amount.toLocaleString()}`;
+    const title = stage === 'SENT' ? 'Payout on its way 💸' : 'Payout Received! 🎉';
+    const body = stage === 'SENT' ? `${money} is on its way to your bank account.` : `${money} has landed in your bank account.`;
+    const tell = (userId: string, payload: Omit<Parameters<typeof notifyUser>[1], 'type' | 'data'>) =>
+      notifyUser(userId, { ...payload, type: 'payout', data: { batchId, amount } }).catch(() => {});
+
+    if (batch.company) {
+      void tell(batch.company.userId, { title, body });
+      if (stage === 'SENT') {
+        for (const userId of new Set(batch.riderEarnings.map((e) => e.rider.userId))) {
+          const own = roundMoney(batch.riderEarnings.filter((e) => e.rider.userId === userId).reduce((s, e) => s + e.netAmount, 0));
+          void tell(userId, {
+            role: 'RIDER',
+            title: 'Earnings sent to your company',
+            body: `₦${own.toLocaleString()} from your deliveries was paid to ${batch.company.companyName}. Your company pays you on its own arrangements.`,
+          });
+        }
+      }
+      return;
+    }
+    if (batch.vendorPayouts.length) void tell(batch.vendorPayouts[0].vendor.userId, { role: 'VENDOR', title, body });
+    if (batch.riderEarnings.length) void tell(batch.riderEarnings[0].rider.userId, { role: 'RIDER', title, body });
+  } catch (err) {
+    recordError('payout', 'Could not notify a payee', err, { batchId });
+  }
+}
+
+/** Paystack's transfer.success / transfer.failed / transfer.reversed webhooks. */
+export async function handleTransferEvent(event: string, data: { reference?: string; transfer_code?: string; reason?: string }): Promise<void> {
+  const or: Prisma.PayoutBatchWhereInput[] = [];
+  if (data.reference) or.push({ reference: data.reference });
+  if (data.transfer_code) or.push({ paystackBatchRef: data.transfer_code });
+  if (!or.length) return;
+  const batch = await prisma.payoutBatch.findFirst({ where: { OR: or }, select: { id: true } });
+  if (!batch) return;
+  // `reason` on the webhook is the narration we sent, not why it failed.
+  await applyTransferStatus(batch.id, event.replace('transfer.', ''), data.transfer_code);
+}
+
+/** Settle anything Paystack hasn't reported back on. */
+export async function reconcilePayouts(limit = 100): Promise<void> {
+  const open = await prisma.payoutBatch.findMany({
+    // The age limit keeps this from racing the request that is sending the batch right now.
+    where: { status: { in: [PayoutStatus.PENDING, PayoutStatus.PROCESSING] }, createdAt: { lt: new Date(Date.now() - 2 * 60_000) } },
+    orderBy: { createdAt: 'asc' },
+    take: limit,
+  });
+  for (const b of open) {
+    try {
+      if (b.status === PayoutStatus.PENDING) {
+        await sendBatch(b.id);
+        continue;
+      }
+      const transfer = b.reference
+        ? await findTransfer(b.reference)
+        : b.paystackBatchRef ? await findTransferByCode(b.paystackBatchRef) : null;
+      if (transfer) await applyTransferStatus(b.id, transfer.status, transfer.transfer_code);
+    } catch (err) {
+      logger.warn(`Payout reconcile: could not check batch ${b.id}: ${(err as Error).message}`);
+    }
+  }
+}
+
+/** Called when an order is delivered. Never fails the delivery. */
+export function payOrderInstantly(orderId: string): void {
+  if (!instantPayoutsEnabled()) return;
+  payOut({ orderId }).catch((err) => recordError('payout', 'Instant payout failed', err, { orderId }));
+}
+
+/** Send what was waiting for a payee who has just saved a bank account. */
+export function payWaitingInstantly(payee: string): void {
+  if (!instantPayoutsEnabled()) return;
+  payOut({ payee }).catch((err) => recordError('payout', 'Payout after saving a bank account failed', err, { payee }));
+}
+
+/** Warn when the Paystack balance can't cover what is owed. The payouts still run. */
+const checkBalance = async (): Promise<void> => {
+  try {
+    const sum = { where: { payoutStatus: { in: UNSENT } }, _sum: { netAmount: true } } as const;
     const [riders, vendors, balance] = await Promise.all([
-      prisma.earning.aggregate({ where: { payoutStatus: PayoutStatus.PENDING }, _sum: { netAmount: true } }),
-      prisma.vendorPayout.aggregate({ where: { payoutStatus: PayoutStatus.PENDING }, _sum: { netAmount: true } }),
-      getNgnBalance(),
+      prisma.earning.aggregate(sum), prisma.vendorPayout.aggregate(sum), getNgnBalance(),
     ]);
     const owed = (riders._sum.netAmount ?? 0) + (vendors._sum.netAmount ?? 0);
-    logger.info(`Payout batch: owed ₦${owed.toLocaleString()}, Paystack balance ₦${balance.toLocaleString()}`);
-    if (owed > balance) {
-      const short = owed - balance;
-      logger.warn(`Payout batch: balance short by ₦${short.toLocaleString()}`);
-      void sendTelegramAlert(
-        `⚠️ <b>Payout batch is short</b>
-Owed to vendors, riders and fleets: ₦${owed.toLocaleString()}
-Paystack balance: ₦${balance.toLocaleString()}
-Short by: ₦${short.toLocaleString()}
-
-Top up the Paystack balance; transfers that fail are marked FAILED in admin Payouts and can be re-run.`,
-      );
-    }
+    if (owed <= balance) return;
+    void sendTelegramAlert(
+      `⚠️ <b>Payouts may be short</b>\nOwed: ₦${owed.toLocaleString()}\nPaystack balance: ₦${balance.toLocaleString()}\nTop up the balance; send failed transfers again from admin Payouts.`,
+    );
   } catch (err) {
-    // A failed check must not stop people being paid.
-    recordError('payout', 'Balance check before payout batch failed', err);
+    recordError('payout', 'Balance check before payouts failed', err);
   }
 };
 
+/**
+ * Sends everything still owed for paid orders. Nothing runs this on a timer (owner decision
+ * 2026-12-30): a super admin starts it.
+ */
 export const runPayoutBatch = async (): Promise<void> => {
   logger.info('Payout batch started');
-  await checkBalanceCoversBatch();
-
+  await checkBalance();
   try {
-    // ── Rider earnings: one batch + one Paystack transfer per payee ────────────
-    // An independent rider is paid into their own account. Earnings made while a
-    // rider was in a fleet are paid into the company's account, all of that fleet's
-    // in one transfer, and the company pays its riders on its own arrangements.
-    const pendingEarnings = await prisma.earning.findMany({
-      where: { payoutStatus: PayoutStatus.PENDING },
-      include: {
-        rider: {
-          include: {
-            payoutAccount: true,
-            user: { select: { id: true, name: true } },
-          },
-        },
-        company: {
-          include: {
-            payoutAccount: true,
-            user: { select: { id: true } },
-          },
-        },
-      },
-    });
-
-    for (const [, { payee, earnings }] of groupEarningsByPayee(pendingEarnings)) {
-      const totalNet      = roundMoney(earnings.reduce((s, e) => s + e.netAmount, 0));
-      const totalPlatform = roundMoney(earnings.reduce((s, e) => s + e.platformCut, 0));
-
-      if (payee.kind === 'COMPANY') {
-        const company = earnings[0].company!;
-        if (!company.payoutAccount?.paystackRecipientCode) {
-          recordError('payout', `Logistics company ${company.companyName} has no payout account — skipping`, undefined, { companyId: company.id });
-          notifyUser(company.user.id, {
-            title: 'Add a bank account to get paid',
-            body:  `₦${totalNet.toLocaleString()} from your riders' deliveries is waiting. Add your company's bank account so it can be paid at the next 7 PM payout.`,
-            type:  'payout',
-            data:  { amount: totalNet },
-          }).catch(() => {});
-          continue;
-        }
-
-        const batch = await prisma.payoutBatch.create({
-          data: {
-            batchDate:            new Date(),
-            totalRiderPayout:     totalNet,
-            totalPlatformRevenue: totalPlatform,
-            status:               PayoutStatus.PROCESSING,
-            companyId:            company.id,
-          },
-        });
-
-        await prisma.earning.updateMany({
-          where: { id: { in: earnings.map(e => e.id) } },
-          data:  { payoutStatus: PayoutStatus.PROCESSING, payoutBatchId: batch.id },
-        });
-
-        try {
-          const { transferCode } = await initiateTransfer(
-            company.payoutAccount.paystackRecipientCode,
-            totalNet,
-            `GoBuyMe Fleet Payout — ${company.companyName}`,
-          );
-
-          await prisma.payoutBatch.update({
-            where: { id: batch.id },
-            data:  { paystackBatchRef: transferCode },
-          });
-
-          logger.info(`Company ${company.companyName}: ₦${totalNet} for ${earnings.length} deliveries, transfer ${transferCode}`);
-
-          notifyUser(company.user.id, {
-            title: 'Fleet payout processing 💸',
-            body:  `₦${totalNet.toLocaleString()} for ${earnings.length} ${earnings.length === 1 ? 'delivery' : 'deliveries'} by your riders is on its way to your bank account.`,
-            type:  'payout',
-            data:  { batchId: batch.id, amount: totalNet },
-          }).catch(() => {});
-
-          // Tell each rider where their money went, and how much of it was theirs.
-          const perRider = new Map<string, { userId: string; total: number }>();
-          for (const e of earnings) {
-            const entry = perRider.get(e.riderId) ?? { userId: e.rider.user.id, total: 0 };
-            entry.total += e.netAmount;
-            perRider.set(e.riderId, entry);
-          }
-          for (const { userId, total } of perRider.values()) {
-            notifyUser(userId, {
-              role:  'RIDER',
-              title: 'Earnings sent to your company',
-              body:  `₦${roundMoney(total).toLocaleString()} from your deliveries was paid to ${company.companyName}. Your company pays you on its own arrangements.`,
-              type:  'payout',
-              data:  { batchId: batch.id, amount: roundMoney(total) },
-            }).catch(() => {});
-          }
-        } catch (err) {
-          recordError('payout', `Fleet payout transfer failed for ${company.companyName}`, err, { companyId: company.id, batchId: batch.id, amount: totalNet });
-          await prisma.payoutBatch.update({
-            where: { id: batch.id },
-            data:  { status: PayoutStatus.FAILED, failureReason: 'Transfer initiation failed' },
-          });
-          await prisma.earning.updateMany({
-            where: { payoutBatchId: batch.id },
-            data:  { payoutStatus: PayoutStatus.FAILED },
-          });
-        }
-        continue;
-      }
-
-      const riderId = payee.id;
-      const { rider } = earnings[0];
-
-      if (!rider.payoutAccount?.paystackRecipientCode) {
-        recordError('payout', `Rider ${rider.user.name} has no payout account — skipping`, undefined, { riderId });
-        continue;
-      }
-
-      const batch = await prisma.payoutBatch.create({
-        data: {
-          batchDate:            new Date(),
-          totalRiderPayout:     totalNet,
-          totalPlatformRevenue: totalPlatform,
-          status:               PayoutStatus.PROCESSING,
-        },
-      });
-
-      await prisma.earning.updateMany({
-        where: { id: { in: earnings.map(e => e.id) } },
-        data:  { payoutStatus: PayoutStatus.PROCESSING, payoutBatchId: batch.id },
-      });
-
-      try {
-        const { transferCode } = await initiateTransfer(
-          rider.payoutAccount.paystackRecipientCode,
-          totalNet,
-          `GoBuyMe Rider Payout — ${rider.user.name}`,
-        );
-
-        await prisma.payoutBatch.update({
-          where: { id: batch.id },
-          data:  { paystackBatchRef: transferCode },
-        });
-
-        logger.info(`Rider ${rider.user.name}: ₦${totalNet} transfer ${transferCode}`);
-
-        notifyUser(rider.user.id, {
-          role: 'RIDER',
-          title: 'Payout Processing 💸',
-          body:  `Your earnings of ₦${totalNet.toLocaleString()} are being processed and will arrive shortly.`,
-          type:  'payout',
-          data:  { batchId: batch.id, amount: totalNet },
-        }).catch(() => {});
-      } catch (err) {
-        recordError('payout', `Rider payout transfer failed for ${rider.user.name}`, err, { riderId, batchId: batch.id, amount: totalNet });
-        await prisma.payoutBatch.update({
-          where: { id: batch.id },
-          data:  { status: PayoutStatus.FAILED, failureReason: 'Transfer initiation failed' },
-        });
-        await prisma.earning.updateMany({
-          where: { payoutBatchId: batch.id },
-          data:  { payoutStatus: PayoutStatus.FAILED },
-        });
-      }
+    const results = await payOut();
+    for (const r of results.filter((x) => x.outcome === 'NO_ACCOUNT')) {
+      recordError('payout', `${r.name} has no payout account — skipping`, undefined, { payee: r.payee });
     }
-
-    // ── Vendor payouts (one batch + one Paystack transfer per vendor) ──────────
-    const pendingVendorPayouts = await prisma.vendorPayout.findMany({
-      where: { payoutStatus: PayoutStatus.PENDING },
-      include: { vendor: { include: { payoutAccount: true, parent: { include: { payoutAccount: true } } } } },
-    });
-
-    // Group by vendor
-    const payoutsByVendor = new Map<string, typeof pendingVendorPayouts>();
-    for (const vp of pendingVendorPayouts) {
-      const group = payoutsByVendor.get(vp.vendorId) ?? [];
-      group.push(vp);
-      payoutsByVendor.set(vp.vendorId, group);
-    }
-
-    for (const [vendorId, payouts] of payoutsByVendor) {
-      const { vendor } = payouts[0];
-
-      // A branch is paid into its main business's account.
-      const account = vendor.payoutAccount ?? vendor.parent?.payoutAccount;
-      if (!account?.paystackRecipientCode) {
-        recordError('payout', `Vendor ${vendor.businessName} has no payout account — skipping`, undefined, { vendorId });
-        continue;
-      }
-
-      const totalNet      = payouts.reduce((s, p) => s + p.netAmount, 0);
-      const totalPlatform = payouts.reduce((s, p) => s + p.platformFee, 0);
-
-      const batch = await prisma.payoutBatch.create({
-        data: {
-          batchDate:            new Date(),
-          totalVendorPayout:    totalNet,
-          totalPlatformRevenue: totalPlatform,
-          status:               PayoutStatus.PROCESSING,
-        },
-      });
-
-      await prisma.vendorPayout.updateMany({
-        where: { id: { in: payouts.map(p => p.id) } },
-        data:  { payoutStatus: PayoutStatus.PROCESSING, payoutBatchId: batch.id },
-      });
-
-      try {
-        const { transferCode } = await initiateTransfer(
-          account.paystackRecipientCode,
-          totalNet,
-          `GoBuyMe Vendor Payout — ${vendor.businessName}`,
-        );
-
-        await prisma.payoutBatch.update({
-          where: { id: batch.id },
-          data:  { paystackBatchRef: transferCode },
-        });
-
-        logger.info(`Vendor ${vendor.businessName}: ₦${totalNet} transfer ${transferCode}`);
-
-        notifyUser(vendor.userId, {
-          role: 'VENDOR',
-          title: 'Payout Processing 💸',
-          body:  `Your payout of ₦${totalNet.toLocaleString()} is being processed and will arrive shortly.`,
-          type:  'payout',
-          data:  { batchId: batch.id, amount: totalNet },
-        }).catch(() => {});
-      } catch (err) {
-        recordError('payout', `Vendor payout transfer failed for ${vendor.businessName}`, err, { vendorId, batchId: batch.id, amount: totalNet });
-        await prisma.payoutBatch.update({
-          where: { id: batch.id },
-          data:  { status: PayoutStatus.FAILED, failureReason: 'Transfer initiation failed' },
-        });
-        await prisma.vendorPayout.updateMany({
-          where: { payoutBatchId: batch.id },
-          data:  { payoutStatus: PayoutStatus.FAILED },
-        });
-      }
-    }
-
-    if (!pendingEarnings.length && !pendingVendorPayouts.length) {
-      logger.info('Payout batch: nothing to process');
-    } else {
-      logger.info('Payout batch completed');
-    }
+    logger.info(`Payout batch completed: ${results.length} payee(s)`);
   } catch (err) {
     recordError('payout', 'Payout batch failed', err);
   }

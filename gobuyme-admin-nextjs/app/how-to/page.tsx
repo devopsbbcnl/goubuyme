@@ -244,7 +244,7 @@ function QuickStartContent({ role, data, T }: { role: Role; data: { title: strin
         <div style={{ marginTop: 24, padding: 16, background: '#E0F2FE', borderRadius: 4, border: '1px solid #BAE6FD' }}>
           <strong style={{ display: 'block', fontSize: 13, color: '#0369A1', marginBottom: 4 }}>💰 Earnings</strong>
           <p style={{ fontSize: 13, color: '#444', margin: 0 }}>
-            Riders earn 85% of each delivery fee. Payouts are sent the same day at 7 PM and transferred to your Nigerian bank account. If you ride for a logistics company, your earnings are paid into the company's bank account instead, and the company pays you on its own arrangements.
+            Riders earn 85% of each delivery fee. Payouts are sent as soon as a delivery is completed, and transferred to your Nigerian bank account. If you ride for a logistics company, your earnings are paid into the company's bank account instead, and the company pays you on its own arrangements.
           </p>
         </div>
       )}
@@ -459,7 +459,7 @@ function FeaturesContent({ role, T }: { role: Role; T: Record<string, string> })
         { icon: '📈', title: 'Earnings Tracking', description: 'View revenue breakdown by period with payout history' },
         { icon: '🎯', title: 'Promotions', description: 'Create promotional banners (TIER_2 only) for customer carousel' },
         { icon: '⏰', title: 'Store Hours', description: 'Toggle store open/close status with animated indicator' },
-        { icon: '💰', title: 'Daily Payouts', description: 'Automatic same-day payouts at 7 PM to your bank account' }
+        { icon: '💰', title: 'Instant Payouts', description: 'Paid to your bank account as soon as a delivery is completed' }
       ]
     },
     rider: {
@@ -561,7 +561,7 @@ function PaymentsContent({ role, T }: { role: Role; T: Record<string, string> })
           <div style={{ padding: 20, background: '#f8f8f3', borderRadius: 4, border: `1px solid ${T.border}` }}>
             <h3 style={{ fontSize: 16, fontWeight: 700, color: '#111', marginBottom: 8 }}>Payout Schedule</h3>
             <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14, color: '#666', lineHeight: 1.8 }}>
-              <li>Same-day payout batch at 7 PM (WAT)</li>
+              <li>Payouts sent as soon as each order is delivered</li>
               <li>Automatic transfer to Nigerian bank account</li>
               <li>Supports all major Nigerian banks</li>
               <li>Payouts reflect within 2-4 business hours</li>

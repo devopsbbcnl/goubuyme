@@ -10,7 +10,10 @@ export interface CartItemSelection {
 }
 
 export interface CartItem {
+  /** The line in the cart: the dish plus its chosen extras, so one dish can be ordered several ways. */
   id: string;
+  /** The dish itself. Missing on carts saved by older versions, where `id` is the dish. */
+  menuItemId?: string;
   name: string;
   price: number;
   qty: number;
@@ -18,6 +21,11 @@ export interface CartItem {
   // Chosen drinks/option-group choices for this line, e.g. [{ label: 'Coke', price: 300 }].
   selections?: CartItemSelection[];
 }
+
+export const cartLineId = (menuItemId: string, selections?: CartItemSelection[]) =>
+  selections?.length ? `${menuItemId}|${selections.map(s => s.label.toLowerCase()).sort().join('|')}` : menuItemId;
+
+export const dishId = (item: Pick<CartItem, 'id' | 'menuItemId'>) => item.menuItemId ?? item.id;
 
 export interface VendorInfo {
   id: string;
@@ -95,13 +103,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     prev[vendor.id] ?? { vendorId: vendor.id, vendorName: vendor.name, vendorImage: vendor.image, items: [] };
 
   const addItem = (item: Omit<CartItem, 'qty'>, delta: number, vendor: VendorInfo) => {
-    if (delta > 0) track('item_added_to_cart', { vendorId: vendor.id, itemId: item.id, price: item.price, qty: delta });
+    if (delta > 0) track('item_added_to_cart', { vendorId: vendor.id, itemId: dishId(item), price: item.price, qty: delta });
     setCarts(prev => {
       const bucket = bucketFor(prev, vendor);
       const existing = bucket.items.find(i => i.id === item.id);
       let nextItems: CartItem[];
       if (!existing) {
-        nextItems = delta > 0 ? [...bucket.items, { ...item, qty: 1 }] : bucket.items;
+        nextItems = delta > 0 ? [...bucket.items, { ...item, qty: delta }] : bucket.items;
       } else {
         const newQty = existing.qty + delta;
         nextItems = newQty <= 0
@@ -118,7 +126,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const replaceItem = (item: Omit<CartItem, 'qty'>, qty: number, vendor: VendorInfo) => {
     const prevQty = carts[vendor.id]?.items.find(i => i.id === item.id)?.qty ?? 0;
-    if (qty > prevQty) track('item_added_to_cart', { vendorId: vendor.id, itemId: item.id, price: item.price, qty: qty - prevQty });
+    if (qty > prevQty) track('item_added_to_cart', { vendorId: vendor.id, itemId: dishId(item), price: item.price, qty: qty - prevQty });
     setCarts(prev => {
       const bucket = bucketFor(prev, vendor);
       const filtered = bucket.items.filter(i => i.id !== item.id);

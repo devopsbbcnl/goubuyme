@@ -139,7 +139,7 @@ export const getTicket = catchAsync(async (req: Request, res: Response) => {
           vendor: { select: { businessName: true, user: { select: { id: true, phone: true } } } },
           customer: { select: { user: { select: { id: true, name: true, phone: true } } } },
           rider: { select: { user: { select: { id: true, name: true, phone: true } } } },
-          items: { select: { id: true, name: true, quantity: true, price: true } },
+          items: { select: { id: true, name: true, quantity: true, price: true, selections: true } },
         },
       },
       requester: {

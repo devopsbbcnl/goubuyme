@@ -3,6 +3,7 @@ import { OrderStatus } from '@prisma/client';
 import prisma from '../config/db';
 import { apiResponse } from '../utils/apiResponse';
 import { catchAsync } from '../utils/catchAsync';
+import { payWaitingInstantly } from '../services/payout.service';
 import { recordError } from '../utils/recordError';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { sendFleetInviteEmail } from '../services/email.service';
@@ -327,6 +328,7 @@ export const saveCompanyPayoutAccount = catchAsync(async (req: AuthRequest, res:
     },
   }).catch((err) => recordError('company', 'Audit log for payout account failed', err));
 
+  payWaitingInstantly(`c_${company.id}`);
   return apiResponse.success(res, 'Payout account saved.', maskAccount(account));
 });
 

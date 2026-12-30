@@ -119,6 +119,15 @@ export default function ActiveDeliveryScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [orderId, stepIdx]);
 
+  // The customer's delivery note matters at the door, so it is loaded for the whole delivery.
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!orderId) return;
+    api.get('/riders/me/active')
+      .then(res => { if (res.data?.data?.orderId === orderId) setNote(res.data.data.note ?? null); })
+      .catch(() => {});
+  }, [orderId]);
+
   const waitingForVendor = stepIdx === 0 && vendorConfirmsPickup && !!orderId;
 
   // Offered only at the start of a delivery, never mid-ride.
@@ -353,6 +362,12 @@ export default function ActiveDeliveryScreen() {
               {customerAddress || '—'}
             </Text>
           </View>
+          {note ? (
+            <View style={[styles.infoRow, { marginTop: 6 }]}>
+              <Ionicons name="chatbubble-ellipses-outline" size={13} color={T.textSec} />
+              <Text style={[styles.customerPhone, { color: T.text, flex: 1 }]}>{note}</Text>
+            </View>
+          ) : null}
           <View style={[styles.infoRow, { marginTop: 6 }]}>
             <Ionicons name="call-outline" size={13} color={T.textSec} />
             <Text style={[styles.customerPhone, { color: T.textSec }]}>{customerPhone || '—'}</Text>

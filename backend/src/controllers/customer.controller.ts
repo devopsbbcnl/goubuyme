@@ -8,6 +8,7 @@ import { priceCartLine } from '../services/cartPricing';
 import { forwardGeocodeVendorAddress } from '../services/geocoding.service';
 import { getPlatformSettings } from '../services/settings.service';
 import { describeCreditReason } from '../services/storeCredit.service';
+import { selectionKey } from '../services/orderItems';
 
 const getCustomerId = async (userId: string) => {
   const c = await prisma.customer.findUnique({ where: { userId }, select: { id: true } });
@@ -139,9 +140,13 @@ export const addToCart = catchAsync(async (req: AuthRequest, res: Response) => {
     cart = await prisma.cart.findUniqueOrThrow({ where: cartKey });
   }
 
-  const existing = await prisma.cartItem.findFirst({ where: { cartId: cart.id, menuItemId } });
+  // The same dish with different extras is a separate line: merging them would give the vendor
+  // one set of extras for all of them.
+  const sameItem = await prisma.cartItem.findMany({ where: { cartId: cart.id, menuItemId } });
+  const wanted = selectionKey(priced.selections);
+  const existing = sameItem.find((i) => selectionKey(i.selections) === wanted);
   const nextQuantity = (existing?.quantity ?? 0) + requestedQty;
-  if (nextQuantity > menuItem.stockQuantity) {
+  if (sameItem.reduce((sum, i) => sum + i.quantity, 0) + requestedQty > menuItem.stockQuantity) {
     return apiResponse.error(res, `Only ${menuItem.stockQuantity} left in stock.`, 400);
   }
 

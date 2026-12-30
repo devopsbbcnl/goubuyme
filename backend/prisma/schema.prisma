@@ -633,6 +633,10 @@ model PayoutBatch {
   totalVendorPayout    Float             @default(0)
   totalPlatformRevenue Float             @default(0)
   paystackBatchRef     String?
+  /// Our idempotency key, sent to Paystack as the transfer reference.
+  reference            String?           @unique
+  recipientCode        String?
+  initiatedById        String?
   processedAt          DateTime?
   failureReason        String?
   createdAt            DateTime          @default(now())

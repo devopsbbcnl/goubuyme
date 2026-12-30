@@ -59,7 +59,7 @@ interface TicketDetail {
     vendor: { businessName: string; user: { id: string; phone: string | null } };
     customer: { user: { id: string; name: string; phone: string | null } };
     rider: { user: { id: string; name: string; phone: string | null } } | null;
-    items: Array<{ id: string; name: string; quantity: number; price: number }>;
+    items: Array<{ id: string; name: string; quantity: number; price: number; selections?: { label: string; price: number }[] | null }>;
   };
 }
 
@@ -478,7 +478,7 @@ function TicketPane({ ticketId, agents, canned, isOps, isMobile, now, onBack, on
             ))}
             <div style={{ marginTop: 8 }}>
               {ticket.order.items.map(i => (
-                <div key={i.id} style={{ fontSize: 12, color: T.textSec, padding: '2px 0' }}>{i.quantity}× {i.name}</div>
+                <div key={i.id} style={{ fontSize: 12, color: T.textSec, padding: '2px 0' }}>{i.quantity}× {i.name}{i.selections?.length ? ` (${i.quantity > 1 ? 'each with: ' : ''}${i.selections.map(s => s.label).join(', ')})` : ''}</div>
               ))}
             </div>
           </div>
