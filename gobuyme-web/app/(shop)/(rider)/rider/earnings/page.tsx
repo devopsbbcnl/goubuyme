@@ -43,7 +43,7 @@ export default function RiderEarningsPage() {
         <div style={{ background: 'var(--brand-tint)', border: '1.5px solid var(--brand)', borderRadius: 'var(--r)', padding: 16, marginBottom: 24 }}>
           <div style={{ fontWeight: 800, color: 'var(--brand)' }}>💸 Payout Pending</div>
           <div className="muted" style={{ fontSize: 13 }}>
-            ₦{data.pendingPayout.toLocaleString()} will be paid to {via?.type === 'COMPANY' ? via.companyName : 'your bank'} at the next 7 PM payout
+            ₦{data.pendingPayout.toLocaleString()} will be paid to {via?.type === 'COMPANY' ? via.companyName : 'your bank'}
           </div>
         </div>
       ) : null}
@@ -87,7 +87,7 @@ export default function RiderEarningsPage() {
           <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 6 }}>How you are paid</div>
           <div style={{ fontWeight: 700, marginBottom: 4 }}>Paid through {via.companyName}</div>
           <p className="muted" style={{ fontSize: 13, marginBottom: 14 }}>
-            Your earnings go into your company&apos;s bank account every evening at 7 PM. Your company pays you on its own arrangements.
+            Your earnings go into your company&apos;s bank account when you deliver. Your company pays you on its own arrangements.
           </p>
           <HelpNote>
             {via.companyHasAccount
@@ -99,7 +99,7 @@ export default function RiderEarningsPage() {
         <div className="card card-pad" style={{ marginTop: 24 }} data-tour="riderEarnings.account">
           <div style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>Payout Account</div>
           <HelpNote style={{ marginBottom: 14 }}>
-            Your earnings are paid into this account every evening at 7 PM. We check the account name with your bank before saving. Until you add one, your earnings wait here and nothing is lost.
+            Your earnings are paid into this account when you deliver an order. We check the account name with your bank before saving. Until you add one, your earnings wait here and nothing is lost.
           </HelpNote>
           <PayoutAccountForm endpoint="/riders/me/payout-account" />
         </div>

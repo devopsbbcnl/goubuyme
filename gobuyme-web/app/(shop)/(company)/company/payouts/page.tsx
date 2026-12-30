@@ -2,7 +2,7 @@
 
 /**
  * A logistics company owns the bank account for its whole fleet. What its riders earn is
- * paid into it every evening at 7 PM, and the company pays its riders on its own
+ * paid into it as orders are delivered, and the company pays its riders on its own
  * arrangements. The per-rider totals are there to help it settle with them.
  */
 import { useEffect, useState } from 'react';
@@ -47,7 +47,7 @@ export default function CompanyPayoutsPage() {
     <div>
       <h1 className="t-page" style={{ marginBottom: 6 }}>Payouts</h1>
       <p className="muted" style={{ fontSize: 14, marginBottom: 24, maxWidth: 640 }}>
-        Your riders&apos; earnings are paid into your company&apos;s bank account every evening at 7 PM. You pay your riders on your own arrangements.
+        Your riders&apos; earnings are paid into your company&apos;s bank account when orders are delivered. You pay your riders on your own arrangements.
       </p>
 
       {error && <div style={{ color: 'var(--error)', marginBottom: 16 }}>{error}</div>}

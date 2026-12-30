@@ -255,8 +255,8 @@ export default function RiderEarningsScreen() {
 							<Text style={[styles.pendingTitle, { color: '#F5A623' }]}>Pending Payout</Text>
 							<Text style={[styles.pendingSub, { color: T.textSec }]}>
 								{payoutVia.type === 'COMPANY'
-									? `${formatMoney(summary?.pendingPayout ?? 0)} will be paid to ${payoutVia.companyName} at the next evening payout (7 PM)`
-									: `${formatMoney(summary?.pendingPayout ?? 0)} will be paid to your bank at the next evening payout (7 PM)`}
+									? `${formatMoney(summary?.pendingPayout ?? 0)} will be paid to ${payoutVia.companyName}`
+									: `${formatMoney(summary?.pendingPayout ?? 0)} will be paid to your bank`}
 							</Text>
 						</View>
 					</View>
@@ -370,7 +370,7 @@ export default function RiderEarningsScreen() {
 								<View style={{ flex: 1 }}>
 									<Text style={[styles.bankName, { color: T.text }]}>Paid through {payoutVia.companyName}</Text>
 									<Text style={[styles.bankAccNumber, { color: T.textSec }]}>
-										Your earnings go into your company's bank account every evening at 7 PM. Your company pays you on its own arrangements.
+										Your earnings go into your company's bank account when you deliver. Your company pays you on its own arrangements.
 									</Text>
 								</View>
 							</View>
@@ -416,7 +416,7 @@ export default function RiderEarningsScreen() {
 					) : null}
 					{!showBankForm && !payoutAccount ? (
 						<HelpNote style={{ marginTop: 10 }} title="Why add an account?">
-							Your earnings are paid into this account every evening at 7 PM. Until you add one, they wait here and nothing is lost.
+							Your earnings are paid into this account when you deliver an order. Until you add one, they wait here and nothing is lost.
 						</HelpNote>
 					) : null}
 					{!showBankForm ? null : (

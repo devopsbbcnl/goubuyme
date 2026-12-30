@@ -637,6 +637,12 @@ model PayoutBatch {
   reference            String?           @unique
   recipientCode        String?
   initiatedById        String?
+  /// Who was paid and where, fixed when the transfer was made: a retry moves the records to a new batch.
+  payeeKey             String?
+  payeeName            String?
+  bankName             String?
+  accountNumber        String?
+  accountName          String?
   processedAt          DateTime?
   failureReason        String?
   createdAt            DateTime          @default(now())
