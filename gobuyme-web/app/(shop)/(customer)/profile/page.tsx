@@ -246,7 +246,7 @@ export default function ProfilePage() {
       const { data } = await api.patch('/auth/profile', { name: form.name, phone: form.phone });
       updateUser({ name: data.data?.name, phone: data.data?.phone });
       toast('Profile updated!', 'success');
-    } catch { toast('Failed to update', 'error'); }
+    } catch (err: any) { toast(err?.response?.data?.message ?? 'Failed to update', 'error'); }
     finally { setSaving(false); }
   };
 

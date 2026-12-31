@@ -221,8 +221,8 @@ export default function RiderProfileScreen() {
 					: prev,
 			);
 			setIsEditing(false);
-		} catch {
-			Alert.alert('Save failed', 'Could not save your changes. Please try again.');
+		} catch (err: any) {
+			Alert.alert('Save failed', err?.response?.data?.message ?? 'Could not save your changes. Please try again.');
 		} finally {
 			setSaving(false);
 		}

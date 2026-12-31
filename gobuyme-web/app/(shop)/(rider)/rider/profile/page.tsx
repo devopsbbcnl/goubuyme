@@ -131,7 +131,7 @@ export default function RiderProfilePage() {
       setProfile(form);
       setEditing(false);
       toast('Profile updated', 'success');
-    } catch { toast('Save failed', 'error'); }
+    } catch (err: any) { toast(err?.response?.data?.message ?? 'Save failed', 'error'); }
     finally { setSaving(false); }
   };
 
