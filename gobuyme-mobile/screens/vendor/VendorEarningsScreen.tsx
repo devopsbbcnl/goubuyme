@@ -52,9 +52,10 @@ const NIGERIAN_BANKS = [
   { name: 'First Bank', code: '011' },
   { name: 'FCMB', code: '214' },
   { name: 'GTBank', code: '058' },
-  { name: 'Kuda Bank', code: '090267' },
-  { name: 'OPay', code: '100004' },
-  { name: 'PalmPay', code: '100033' },
+  { name: 'Kuda Bank', code: '50211' },
+  { name: 'Moniepoint MFB', code: '50515' },
+  { name: 'OPay', code: '999992' },
+  { name: 'PalmPay', code: '999991' },
   { name: 'Polaris Bank', code: '076' },
   { name: 'Stanbic IBTC', code: '221' },
   { name: 'Sterling Bank', code: '232' },
@@ -216,8 +217,8 @@ export default function VendorEarningsScreen() {
     try {
       const res = await api.get(`/payments/resolve-account?account_number=${accNumber}&bank_code=${selectedBank.code}`);
       setResolvedName(res.data.data.accountName);
-    } catch {
-      Alert.alert('Verification Failed', 'Could not verify account. Check the details and try again.');
+    } catch (err: any) {
+      Alert.alert('Verification Failed', err?.response?.data?.message ?? 'Could not verify account. Check the details and try again.');
     } finally {
       setVerifying(false);
     }

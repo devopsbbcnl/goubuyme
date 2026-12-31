@@ -91,6 +91,8 @@ export default function EditProfileScreen() {
 			});
 			await updateUser({ name: name.trim(), phone: formattedPhone || phone.trim(), photoUrl, photoPosition });
 			router.back();
+		} catch (err: any) {
+			Alert.alert('Could not save', err?.response?.data?.message ?? 'Could not save your changes. Please try again.');
 		} finally {
 			setSaving(false);
 		}

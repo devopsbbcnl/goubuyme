@@ -7,10 +7,19 @@ const headers = () => ({ Authorization: `Bearer ${process.env.PAYSTACK_SECRET_KE
 // 10-minute in-memory cache — avoids redundant Paystack lookups and rate-limit hits
 const resolveCache = new Map<string, { accountName: string; expiresAt: number }>();
 
+// Installed app versions send these NIBSS codes, which Paystack does not accept.
+const LEGACY_BANK_CODES: Record<string, string> = {
+  '090267': '50211', '90267': '50211', // Kuda
+  '100004': '999992', // OPay
+  '100033': '999991', // PalmPay
+};
+export const paystackBankCode = (code: string): string => LEGACY_BANK_CODES[code] ?? code;
+
 export const resolveAccountNumber = async (
   accountNumber: string,
-  bankCode: string,
+  requestedCode: string,
 ): Promise<{ accountName: string }> => {
+  const bankCode = paystackBankCode(requestedCode);
   const cacheKey = `${accountNumber}:${bankCode}`;
   const cached = resolveCache.get(cacheKey);
   if (cached && Date.now() < cached.expiresAt) {
@@ -33,9 +42,13 @@ export const createTransferRecipient = async (
 ): Promise<string> => {
   const { data } = await axios.post(
     `${BASE}/transferrecipient`,
-    { type: 'nuban', name, account_number: accountNumber, bank_code: bankCode, currency: 'NGN' },
+    { type: 'nuban', name, account_number: accountNumber, bank_code: paystackBankCode(bankCode), currency: 'NGN' },
     { headers: headers() },
-  );
+  ).catch((err) => {
+    const status = err?.response?.status;
+    if (status !== 400 && status !== 422) throw err;
+    throw Object.assign(new Error('The bank did not accept that account. Check the account number and bank.'), { statusCode: 422 });
+  });
   logger.info(`Paystack recipient created: ${data.data.recipient_code}`);
   return data.data.recipient_code as string;
 };

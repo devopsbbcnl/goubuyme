@@ -942,6 +942,12 @@ export const updateProfile = catchAsync(async (req: AuthRequest, res: Response) 
   if (data.phone !== undefined) {
     const current = await prisma.user.findUnique({ where: { id: req.user!.userId }, select: { phone: true } });
     if (current?.phone !== data.phone) {
+      const taken = data.phone
+        ? await prisma.user.findUnique({ where: { phone: data.phone as string }, select: { id: true } })
+        : null;
+      if (taken && taken.id !== req.user!.userId) {
+        return apiResponse.error(res, 'This phone number is already linked to another account.', 409);
+      }
       data.isPhoneVerified = false;
       data.phoneVerifiedAt = null;
     }
