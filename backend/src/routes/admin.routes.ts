@@ -12,7 +12,7 @@ import {
   getVendorDetail, updateVendorDocumentStatus,
   updateVendorBusinessVerifStatus, updateVendorLicenseStatus,
   deleteVendor, featureVendor, regeocodeVendor,
-  getAdminRiders, getAdminRiderDetail, updateRiderStatus, updateRiderDocumentStatus, deleteRider,
+  getAdminRiders, getAdminRiderDetail, updateRiderStatus, updateRiderDocumentStatus, deleteRider, deleteCompany,
   getAdminCustomers,
   getCustomerAddresses,
   deleteCustomer,
@@ -133,6 +133,7 @@ router.patch('/promotions/:id/reject',  ...opsAuth,  rejectPromotion);
 // Riders
 router.get('/companies',                     ...readAuth, getAdminCompanies);
 router.patch('/companies/:id/status',        ...opsAuth,  updateCompanyStatus);
+router.delete('/companies/:id',              ...superAdminAuth, deleteCompany);
 router.get('/riders',                        ...readAuth, getAdminRiders);
 router.post('/riders/create',                ...opsAuth,  adminCreateRider);
 router.post('/kyc/reveal',                   ...opsAuth,  revealKycNumber);
