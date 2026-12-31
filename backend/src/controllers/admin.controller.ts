@@ -1818,7 +1818,7 @@ async function softDeleteUser(
   tx: Prisma.TransactionClient,
   actorUserId: string,
   target: { userId: string; email: string; phone: string | null },
-  entity: 'Customer' | 'Vendor' | 'Rider',
+  entity: 'Customer' | 'Vendor' | 'Rider' | 'LogisticsCompany',
   entityId: string,
   action: string,
   extraMeta: Record<string, unknown> = {},
@@ -1970,6 +1970,59 @@ export const deleteRider = catchAsync(async (req: AuthRequest, res: Response) =>
 
   void deleteStoredImages(erasedImages);
   return apiResponse.success(res, 'Rider deleted successfully.', { id, name: rider.user.name });
+});
+
+// DELETE /admin/companies/:id
+export const deleteCompany = catchAsync(async (req: AuthRequest, res: Response) => {
+  const { id } = req.params;
+
+  const company = await prisma.logisticsCompany.findUnique({
+    where: { id },
+    select: { id: true, companyName: true, userId: true, user: { select: { email: true, phone: true, deletedAt: true } } },
+  });
+
+  if (!company || company.user.deletedAt) return apiResponse.error(res, 'Company not found.', 404);
+
+  const activeOrder = await prisma.order.findFirst({
+    where: { rider: { companyId: id }, status: { notIn: TERMINAL_ORDER_STATUSES } },
+  });
+  if (activeOrder) {
+    return apiResponse.error(res, 'A rider in this fleet has a delivery in progress, so the company cannot be deleted yet.', 409);
+  }
+
+  // Deleting erases the account, so money still owed to the fleet has to be settled first.
+  const unpaid = await prisma.earning.findFirst({
+    where: { companyId: id, payoutStatus: { in: ['PENDING', 'PROCESSING', 'FAILED'] } },
+    select: { id: true },
+  });
+  if (unpaid) {
+    return apiResponse.error(res, 'This company is still owed money. Pay it or mark it as paid on the Payouts page first.', 409);
+  }
+
+  let erasedImages: string[] = [];
+  await prisma.$transaction(async (tx) => {
+    // The riders become independent. Same rule as leaving a fleet: one whose only
+    // vetting was joining goes back to review.
+    await tx.rider.updateMany({
+      where: { companyId: id, approvedViaCompany: true },
+      data: { companyId: null, approvedViaCompany: false, approvalStatus: 'PENDING', isOnline: false, isAvailable: false },
+    });
+    await tx.rider.updateMany({ where: { companyId: id }, data: { companyId: null } });
+    await tx.fleetInvite.updateMany({ where: { companyId: id, status: 'INVITED' }, data: { status: 'REVOKED' } });
+    erasedImages = await softDeleteUser(
+      tx, req.user!.userId,
+      { userId: company.userId, email: company.user.email, phone: company.user.phone },
+      'LogisticsCompany', id, 'COMPANY_ADMIN_DELETED', { companyName: company.companyName },
+    );
+    // The row stays for payout history; renaming it frees the name for a new signup.
+    await tx.logisticsCompany.update({
+      where: { id },
+      data: { approvalStatus: 'SUSPENDED', companyName: deletedVendorName(company.companyName, id) },
+    });
+  });
+
+  void deleteStoredImages(erasedImages);
+  return apiResponse.success(res, 'Company deleted successfully.', { id, name: company.companyName });
 });
 
 // DELETE /admin/orders/:id

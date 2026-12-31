@@ -341,6 +341,7 @@ Owner decision 2026-12-25. A logistics company owns the payout account for its w
 - A rider in a fleet (`Rider.companyId` set) cannot add a bank account: `POST /riders/me/payout-account` returns 403, `GET` returns null. An account saved before joining is kept, unused, and is used again if they leave.
 - Each `Earning` records the fleet at delivery time (`Earning.companyId`, migration `20261225100000_company_payouts`), so joining or leaving later never moves money already earned. Earnings from before this change have no company and still go to the rider.
 - Instant payout and admin Pay Now pay a fleet's earnings in one transfer to the company's account (`PayoutBatch.companyId`); independent riders are paid as before. Rules in `services/fleetPayout.rules.ts` (unit-tested).
+- Admin delete (super admin, `DELETE /admin/companies/:id`): refused while the company is owed money or a fleet rider has a delivery in progress. Riders leave the fleet, open invites are revoked, the account is erased and the company row is kept (renamed) for history.
 - Company endpoints: `GET/POST /company/me/payout-account` (POST needs MFA when enabled), `GET /company/me/payouts?days=` (owed, paid, per-rider totals, history). Riders see where they are paid via `payoutVia` on `/riders/me/stats` and `/riders/me/earnings`.
 - Apps: mobile company tab `(company)/payouts` (`components/payout/BankAccountForm.tsx`), web `/company/payouts` (shared `PayoutAccountForm`), admin Payouts shows "Company" rows (`c_<id>`), admin Companies shows the masked account and amount waiting.
 
