@@ -33,7 +33,7 @@ import {
 } from '../controllers/admin.controller';
 import {
   getPayoutSummary, getPayoutBalances, getPayoutTransfers, getPayoutLedger, getRiderPay, getPayoutBanks,
-  syncEarnings, sendRiderPay, checkTransfer, retryTransfer, markTransferPaid, savePayeeAccount,
+  syncEarnings, sendRiderPay, checkTransfer, retryTransfer, markTransferPaid, savePayeeAccount, markOwedPaid,
 } from '../controllers/adminPayouts.controller';
 import { listErrorLogs, getErrorLogDetail, resolveErrorLog, bulkResolveErrorLogs, reanalyzeErrorLog } from '../controllers/errorLog.controller';
 import { validate } from '../middleware/validate.middleware';
@@ -198,6 +198,7 @@ router.get('/payouts/transfers',  ...superAdminAuth, getPayoutTransfers);
 router.get('/payouts/earnings',   ...superAdminAuth, getPayoutLedger);
 router.get('/payouts/rider-pay',  ...superAdminAuth, getRiderPay);
 router.get('/payouts/banks',      ...superAdminAuth, getPayoutBanks);
+router.post('/payouts/mark-paid',                ...superAdminAuth, markOwedPaid);
 router.post('/payouts/sync-earnings',            ...superAdminAuth, syncEarnings);
 router.post('/payouts/rider-pay/:id/send',       ...superAdminAuth, sendRiderPay);
 router.post('/payouts/transfers/:id/check',      ...superAdminAuth, checkTransfer);

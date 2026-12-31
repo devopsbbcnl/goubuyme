@@ -172,17 +172,22 @@ export async function findDue(opts: PayoutOptions): Promise<Due[]> {
 
 class ClaimLost extends Error {}
 
-/** Lock the records into a batch. Null when someone else claimed any of them first. */
-async function claim(due: Due, actorId?: string): Promise<string | null> {
+/**
+ * Lock the records into a batch. Null when someone else claimed any of them first.
+ * With `settledNote` the batch is recorded as already paid and will never be sent.
+ */
+async function claim(due: Due, actorId?: string, settledNote?: string): Promise<string | null> {
+  const offline = settledNote !== undefined;
   try {
     return await prisma.$transaction(async (tx) => {
       const isVendor = due.vendorPayoutIds.length > 0;
       const batch = await tx.payoutBatch.create({
         data: {
           batchDate: new Date(),
-          status: PayoutStatus.PENDING,
-          reference: `po_${randomUUID().replace(/-/g, '')}`,
-          recipientCode: due.recipientCode,
+          status: offline ? PayoutStatus.COMPLETED : PayoutStatus.PENDING,
+          ...(offline
+            ? { processedAt: new Date(), failureReason: settledNote }
+            : { reference: `po_${randomUUID().replace(/-/g, '')}`, recipientCode: due.recipientCode }),
           initiatedById: actorId ?? null,
           payeeKey: due.payee,
           payeeName: due.name,
@@ -196,7 +201,7 @@ async function claim(due: Due, actorId?: string): Promise<string | null> {
       const ids = isVendor ? due.vendorPayoutIds : due.earningIds;
       const args = {
         where: { id: { in: ids }, payoutStatus: { in: UNSENT } },
-        data: { payoutStatus: PayoutStatus.PROCESSING, payoutBatchId: batch.id },
+        data: { payoutStatus: offline ? PayoutStatus.COMPLETED : PayoutStatus.PROCESSING, payoutBatchId: batch.id },
       };
       const { count } = isVendor ? await tx.vendorPayout.updateMany(args) : await tx.earning.updateMany(args);
       if (count !== ids.length) throw new ClaimLost();
@@ -206,6 +211,24 @@ async function claim(due: Due, actorId?: string): Promise<string | null> {
     if (err instanceof ClaimLost) return null;
     throw err;
   }
+}
+
+export type OfflineResult = { ok: true; amount: number; name: string; userId: string } | { ok: false; reason: string };
+
+/**
+ * Record money a person settled outside Paystack. Nothing is sent. Only unsent money can be settled,
+ * so a transfer in flight is never marked, and `expected` stops an amount that has since grown.
+ */
+export async function markPaidOffline(input: { payee: string; orderId?: string; actorId: string; note: string; expected: number }): Promise<OfflineResult> {
+  const [due] = await findDue({ payee: input.payee, orderId: input.orderId, actorId: input.actorId });
+  if (!due) return { ok: false, reason: 'Nothing is owed here. It is already paid or a transfer is in progress.' };
+  if (due.amount !== input.expected) {
+    return { ok: false, reason: `The amount owed is now ₦${due.amount.toLocaleString()}. Reload and check before marking it paid.` };
+  }
+  const batchId = await claim(due, input.actorId, `Paid by hand: ${input.note}`);
+  return batchId
+    ? { ok: true, amount: due.amount, name: due.name, userId: due.userId }
+    : { ok: false, reason: 'This money changed while you were saving. Reload and try again.' };
 }
 
 /** Claim and send everything due that matches. One transfer per payee. */

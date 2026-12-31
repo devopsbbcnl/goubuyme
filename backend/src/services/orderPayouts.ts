@@ -2,6 +2,8 @@ import prisma from '../config/db';
 
 export interface OrderPayoutLine {
   party: 'Vendor' | 'Rider' | 'Company';
+  /** `v_<vendorId>`, `r_<riderId>` or `c_<companyId>`. */
+  payee: string;
   name: string;
   amount: number;
   status: string;
@@ -30,7 +32,7 @@ export async function orderPayoutLines(orderId: string): Promise<OrderPayoutLine
   if (vendorPayout) {
     const v = vendorPayout.vendor;
     lines.push({
-      party: 'Vendor', name: v.businessName, amount: vendorPayout.netAmount, status: vendorPayout.payoutStatus,
+      party: 'Vendor', payee: `v_${vendorPayout.vendorId}`, name: v.businessName, amount: vendorPayout.netAmount, status: vendorPayout.payoutStatus,
       hasAccount: !!(v.payoutAccount ?? v.parent?.payoutAccount)?.paystackRecipientCode,
       note: vendorPayout.payoutBatch?.failureReason ?? null,
     });
@@ -38,6 +40,7 @@ export async function orderPayoutLines(orderId: string): Promise<OrderPayoutLine
   if (earning) {
     lines.push({
       party: earning.company ? 'Company' : 'Rider',
+      payee: earning.companyId ? `c_${earning.companyId}` : `r_${earning.riderId}`,
       name: earning.company ? earning.company.companyName : earning.rider.user.name,
       amount: earning.netAmount, status: earning.payoutStatus,
       hasAccount: !!(earning.company ? earning.company.payoutAccount : earning.rider.payoutAccount)?.paystackRecipientCode,

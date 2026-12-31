@@ -8,7 +8,7 @@ import { apiResponse } from '../utils/apiResponse';
 import { notifyUser } from '../services/notification.service';
 import { createTransferRecipient, resolveAccountNumber } from '../services/paystack.service';
 import { findTransfer } from '../services/paystack.transfers';
-import { findDue, payOut, recordDeliveryPayables, settleBatch } from '../services/payout.service';
+import { findDue, markPaidOffline, payOut, recordDeliveryPayables, settleBatch } from '../services/payout.service';
 import { instantPayoutsEnabled, transferState } from '../services/payout.rules';
 import { riderMayAddPayoutAccount, roundMoney } from '../services/fleetPayout.rules';
 
@@ -284,6 +284,31 @@ export const markTransferPaid = catchAsync(async (req: AuthRequest, res: Respons
   }
   await audit(req, 'PAYOUT_MARKED_PAID', 'PayoutBatch', batch.id, { note, amount: batch.totalRiderPayout + batch.totalVendorPayout });
   return apiResponse.success(res, 'Marked as paid.');
+});
+
+// POST /admin/payouts/mark-paid { payee, orderId?, amount, note } — owed money that was settled outside Paystack
+export const markOwedPaid = catchAsync(async (req: AuthRequest, res: Response) => {
+  const payee = String(req.body?.payee ?? '');
+  const orderId = req.body?.orderId ? String(req.body.orderId) : undefined;
+  const note = String(req.body?.note ?? '').trim();
+  const expected = Number(req.body?.amount);
+  if (!/^[vrc]_./.test(payee) || !Number.isFinite(expected)) return apiResponse.error(res, 'Payee and amount are required.', 400);
+  if (note.length < 3 || note.length > 300) return apiResponse.error(res, 'Say how it was paid (3 to 300 characters).', 400);
+  if (orderId) await recordDeliveryPayables(orderId);
+
+  const result = await markPaidOffline({ payee, orderId, actorId: req.user!.userId, note, expected });
+  if (!result.ok) return apiResponse.error(res, result.reason, 409);
+
+  const entity = payee.startsWith('v_') ? 'Vendor' : payee.startsWith('r_') ? 'Rider' : 'LogisticsCompany';
+  await audit(req, 'PAYOUT_MARKED_PAID', entity, payee.slice(2), { note, amount: result.amount, orderId: orderId ?? null });
+  notifyUser(result.userId, {
+    ...(entity === 'Vendor' ? { role: 'VENDOR' as const } : entity === 'Rider' ? { role: 'RIDER' as const } : {}),
+    title: 'Payment recorded',
+    body: `GoBuyMe recorded ₦${result.amount.toLocaleString()} as paid to you. Contact us if you have not received it.`,
+    type: 'payout',
+    data: { amount: result.amount },
+  }).catch(() => {});
+  return apiResponse.success(res, `₦${result.amount.toLocaleString()} to ${result.name} marked as paid. No money was sent.`);
 });
 
 // GET /admin/payouts/banks

@@ -146,6 +146,21 @@ export interface Confirm {
   run: (note: string) => Promise<Notice>;
 }
 
+/** For money already settled outside Paystack. Records it; nothing is sent. */
+export function markPaidConfirm(input: { payee: string; name: string; amount: number; orderId?: string; done?: () => void }): Confirm {
+  return {
+    title: `Mark ${naira(input.amount)} to ${input.name} as paid?`,
+    action: 'Mark as paid',
+    noteLabel: 'How was it paid? (e.g. bank transfer, date, reference)',
+    body: 'Only do this if they have already received this money outside Paystack. No money is sent, it cannot be undone, and they are notified. Recorded in the audit log.',
+    run: async (note) => {
+      const res = await api.post<{ message: string }>('/admin/payouts/mark-paid', { payee: input.payee, orderId: input.orderId, amount: input.amount, note });
+      input.done?.();
+      return { ok: true, text: res.message };
+    },
+  };
+}
+
 /** Every action that moves or records money goes through this. */
 export function ConfirmModal({ confirm, onClose, onDone }: { confirm: Confirm | null; onClose: () => void; onDone: (n: Notice) => void }) {
   const { theme: T } = useTheme();
