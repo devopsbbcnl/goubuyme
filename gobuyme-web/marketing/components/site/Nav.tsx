@@ -5,6 +5,7 @@ import { useState } from "react";
 import { Button } from "@/marketing/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/marketing/components/ui/sheet";
 import { Menu, X } from "lucide-react";
+import { useAccountLink } from "@/marketing/hooks/useAccountLink";
 const logo = "/marketing/logo.png";
 
 const links = [
@@ -18,6 +19,7 @@ const links = [
 
 export const Nav = () => {
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const account = useAccountLink();
   return (
     <motion.header
       initial={{ y: -40, opacity: 0 }}
@@ -76,32 +78,54 @@ export const Nav = () => {
                     {l.label}
                   </a>
                 ))}
-                <a
-                  href="/register?role=customer"
-                  onClick={() => setMobileNavOpen(false)}
-                  className="font-mono-pop text-xs uppercase tracking-widest text-primary transition-colors py-2"
-                >
-                  Sign up
-                </a>
-                <a
-                  href="/login"
-                  onClick={() => setMobileNavOpen(false)}
-                  className="font-mono-pop text-xs uppercase tracking-widest hover:text-primary transition-colors py-2"
-                >
-                  Sign in
-                </a>
+                {account && (
+                  <a
+                    href={account}
+                    onClick={() => setMobileNavOpen(false)}
+                    className="font-mono-pop text-xs uppercase tracking-widest text-primary transition-colors py-2"
+                  >
+                    My Account
+                  </a>
+                )}
+                {account === null && (
+                  <>
+                    <a
+                      href="/register?role=customer"
+                      onClick={() => setMobileNavOpen(false)}
+                      className="font-mono-pop text-xs uppercase tracking-widest text-primary transition-colors py-2"
+                    >
+                      Sign up
+                    </a>
+                    <a
+                      href="/login"
+                      onClick={() => setMobileNavOpen(false)}
+                      className="font-mono-pop text-xs uppercase tracking-widest hover:text-primary transition-colors py-2"
+                    >
+                      Sign in
+                    </a>
+                  </>
+                )}
               </div>
             </SheetContent>
           </Sheet>
         </div>
         
         <div className="flex items-center gap-2">
-          <a href="/login" className="hidden px-2 font-mono-pop md:inline text-xs uppercase tracking-widest transition-colors hover:text-primary">
-            Sign in
-          </a>
-          <a href="/register?role=customer" className="hidden px-2 font-mono-pop md:inline text-xs uppercase tracking-widest transition-colors hover:text-primary">
-            Sign up
-          </a>
+          {account && (
+            <a href={account} className="hidden px-2 font-mono-pop md:inline text-xs uppercase tracking-widest transition-colors hover:text-primary">
+              My Account
+            </a>
+          )}
+          {account === null && (
+            <>
+              <a href="/login" className="hidden px-2 font-mono-pop md:inline text-xs uppercase tracking-widest transition-colors hover:text-primary">
+                Sign in
+              </a>
+              <a href="/register?role=customer" className="hidden px-2 font-mono-pop md:inline text-xs uppercase tracking-widest transition-colors hover:text-primary">
+                Sign up
+              </a>
+            </>
+          )}
           <Button variant="default" asChild className="rounded-full border-2 border-ink bg-primary text-primary-foreground shadow-pop-sm hover:translate-x-[2px] hover:translate-y-[2px] hover:shadow-none transition-all font-mono-pop text-xs uppercase tracking-widest">
             <a href="/home">Order now</a>
           </Button>

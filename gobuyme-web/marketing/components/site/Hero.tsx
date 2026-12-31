@@ -2,11 +2,13 @@
 import { motion } from "framer-motion";
 import { useFeaturedOffer } from "@/services/featuredOffer";
 import { trackAdEvent } from "@/services/marketingTags";
+import { useAccountLink } from "@/marketing/hooks/useAccountLink";
 const jollof = "/marketing/sticker-jollof.png";
 const burger = "/marketing/sticker-burger.png";
 const grocery = "/marketing/sticker-grocery.png";
 
 export const Hero = () => {
+  const account = useAccountLink();
   const offer = useFeaturedOffer();
   return (
     <section className="relative overflow-hidden border-b-2 border-ink bg-background">
@@ -66,7 +68,7 @@ export const Hero = () => {
           {/* The offer an admin featured (admin → Offers & Codes). Nothing shows when none is live. */}
           {offer && (
             <motion.a
-              href="/register?role=customer"
+              href={account ? "/home" : "/register?role=customer"}
               onClick={() => trackAdEvent("Lead", { content_name: "hero_offer" })}
               initial={{ opacity: 0, y: 12 }}
               animate={{ opacity: 1, y: 0 }}
@@ -78,7 +80,7 @@ export const Hero = () => {
                 {offer.title}. Use code <span className="font-display text-primary">{offer.code}</span>
                 {offer.minOrder > 0 && <> on orders over ₦{offer.minOrder.toLocaleString()}</>}.
               </span>
-              <span className="font-mono-pop text-xs uppercase tracking-widest underline">Sign up →</span>
+              <span className="font-mono-pop text-xs uppercase tracking-widest underline">{account ? "Order now →" : "Sign up →"}</span>
             </motion.a>
           )}
 
