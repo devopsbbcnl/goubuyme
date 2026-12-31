@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 import { Modal } from '@/components/ui/Modal';
 import { api } from '@/lib/api';
-import { type Account, Cell, type Confirm, errorText, FilterBar, naira, type Notice, Row, Table, useButtonStyles, useData } from './shared';
+import { type Account, Cell, type Confirm, errorText, FilterBar, markPaidConfirm, naira, type Notice, Row, Table, useButtonStyles, useData } from './shared';
 
 interface Balance {
   payee: string; name: string; type: 'Vendor' | 'Rider' | 'Company';
@@ -46,6 +46,7 @@ export function BalancesTab({ onConfirm, onNotice, version }: Props) {
               <div style={{ display: 'flex', gap: 8 }}>
                 <button style={b.plain} onClick={() => setEditing(r)}>{r.account ? 'Change account' : 'Add account'}</button>
                 <button style={{ ...b.primary, opacity: r.payable ? 1 : 0.45 }} disabled={!r.payable} title={r.payable ? undefined : 'Needs a bank account'} onClick={() => payOut(r)}>Pay out</button>
+                <button style={b.plain} onClick={() => onConfirm(markPaidConfirm(r))}>Mark paid</button>
               </div>
             </Cell>
           </Row>

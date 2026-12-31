@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/Modal';
 import { ConfirmDeleteModal } from '@/components/ui/ConfirmDeleteModal';
 import { Pagination } from '@/components/ui/Pagination';
 import { api } from '@/lib/api';
+import { type Confirm, ConfirmModal, markPaidConfirm } from '@/components/payouts/shared';
 import { AdminTourHelpButton, useAdminAutoTour } from '@/components/tour/AdminTour';
 import { OrderActionsPanel, OrderTimeline, OrderEvent } from '@/components/orders/OrderActions';
 
@@ -53,7 +54,7 @@ interface OrderDetail {
   creditIssued: number;
   events: OrderEvent[];
   handoverCodes: { deliveryPin: string | null; pickupPin: string | null } | null;
-  payouts: Array<{ party: string; name: string; amount: number; status: string; hasAccount: boolean; note: string | null }> | null;
+  payouts: Array<{ party: string; payee: string; name: string; amount: number; status: string; hasAccount: boolean; note: string | null }> | null;
   customer: {
     id: string;
     user: {
@@ -208,6 +209,7 @@ export default function OrdersPage() {
 
   const [paying, setPaying] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const [offline, setOffline] = useState<Confirm | null>(null);
 
   // A real transfer, so it is confirmed first. Cash orders are flagged: the rider holds that money.
   const payOrder = async () => {
@@ -446,6 +448,14 @@ export default function OrdersPage() {
                       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                         <span style={{ fontSize: 14, fontWeight: 800, color: T.text }}>{fmtCurrency(p.amount)}</span>
                         <Badge status={p.status as React.ComponentProps<typeof Badge>['status']} />
+                        {(p.status === 'PENDING' || p.status === 'FAILED') && (
+                          <button
+                            onClick={() => setOffline(markPaidConfirm({ payee: p.payee, name: p.name, amount: p.amount, orderId: detail.id }))}
+                            style={{ padding: '6px 12px', borderRadius: 4, border: `1px solid ${T.border}`, background: T.surface, color: T.text, fontSize: 12, fontWeight: 700, fontFamily: 'inherit', cursor: 'pointer' }}
+                          >
+                            Mark paid
+                          </button>
+                        )}
                       </div>
                     </div>
                   ))}
@@ -661,7 +671,6 @@ export default function OrdersPage() {
                 <InfoGrid rows={[
                   ['Subtotal', fmtCurrency(detail.subtotal)],
                   ['Delivery Fee', fmtCurrency(detail.deliveryFee)],
-                  ['Platform Fee', fmtCurrency(detail.platformFee)],
                   ['Total', fmtCurrency(detail.totalAmount)],
                 ]} T={T} />
               </div>
@@ -669,6 +678,8 @@ export default function OrdersPage() {
           </div>
         )}
       </Modal>
+
+      <ConfirmModal confirm={offline} onClose={() => setOffline(null)} onDone={(n) => refreshAfterAction(n.text)} />
 
       <ConfirmDeleteModal
         open={deleteModalOpen}

@@ -1,7 +1,7 @@
 'use client';
 import { Badge } from '@/components/ui/Badge';
 import { api } from '@/lib/api';
-import { Cell, type Confirm, errorText, FilterBar, fmtDate, naira, type Notice, Row, SearchBox, Table, useButtonStyles, usePaged } from './shared';
+import { Cell, type Confirm, errorText, FilterBar, fmtDate, markPaidConfirm, naira, type Notice, Row, SearchBox, Table, useButtonStyles, usePaged } from './shared';
 
 type Status = 'PENDING' | 'PROCESSING' | 'COMPLETED' | 'FAILED';
 
@@ -125,7 +125,7 @@ export function EarningsTab({ version }: { version: number }) {
 }
 
 interface RiderRow {
-  id: string; orderId: string; riderName: string; riderPhone: string | null; companyName: string | null;
+  id: string; orderId: string; payee: string; riderName: string; riderPhone: string | null; companyName: string | null;
   amount: number; deliveryFee: number; status: Status; payable: boolean; failureReason: string | null; createdAt: string;
 }
 
@@ -162,6 +162,9 @@ export function RiderPayTab({ onConfirm, version }: Props) {
             <Cell>
               {(r.status === 'PENDING' || r.status === 'FAILED') && (
                 <button style={{ ...b.primary, opacity: r.payable ? 1 : 0.45 }} disabled={!r.payable} title={r.payable ? undefined : 'Needs a bank account'} onClick={() => send(r)}>Send now</button>
+              )}
+              {(r.status === 'PENDING' || r.status === 'FAILED') && (
+                <button style={{ ...b.plain, marginLeft: 8 }} onClick={() => onConfirm(markPaidConfirm({ payee: r.payee, name: r.companyName ?? r.riderName, amount: r.amount, orderId: r.orderId, done: list.reload }))}>Mark paid</button>
               )}
             </Cell>
           </Row>
