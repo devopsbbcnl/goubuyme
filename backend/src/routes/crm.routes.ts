@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { verifyToken } from '../middleware/auth.middleware';
 import { requireRole } from '../middleware/role.middleware';
 import {
-  getCrmProfile, getCrmTimeline, issueCrmCredit, listCrmProfiles, sendCrmMessage, setCrmAccountStatus,
+  getCrmProfile, getCrmTimeline, issueCrmCredit, listCrmProfiles, removeCrmCredit, sendCrmMessage, setCrmAccountStatus,
 } from '../controllers/crm/profile.controller';
 import {
   addTagToProfile, createNote, createTag, deleteNote, deleteTag, listTags, removeTagFromProfile, updateNote,
@@ -34,7 +34,7 @@ const router = Router();
 // Same tiers as admin.routes: all admins read and annotate; ops+ act on accounts and money.
 const opsAuth  = [verifyToken, requireRole('SUPER_ADMIN', 'OPERATIONS_ADMIN')];
 const readAuth = [verifyToken, requireRole('SUPER_ADMIN', 'OPERATIONS_ADMIN', 'SUPPORT_ADMIN')];
-// Actually messaging customers at scale (and automations that do so) is super-admin only.
+// Messaging customers at scale (and automations that do so) and taking credit away are super-admin only.
 const superAuth = [verifyToken, requireRole('SUPER_ADMIN')];
 
 // Overview
@@ -45,6 +45,7 @@ router.get('/profiles',                     ...readAuth, listCrmProfiles);
 router.get('/profiles/:userId',             ...readAuth, getCrmProfile);
 router.get('/profiles/:userId/timeline',    ...readAuth, getCrmTimeline);
 router.post('/profiles/:userId/credit',     ...opsAuth,  issueCrmCredit);
+router.post('/profiles/:userId/credit/remove', ...superAuth, removeCrmCredit);
 router.patch('/profiles/:userId/status',    ...opsAuth,  setCrmAccountStatus);
 router.post('/profiles/:userId/message',    ...opsAuth,  sendCrmMessage);
 

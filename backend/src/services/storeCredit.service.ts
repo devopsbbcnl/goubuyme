@@ -95,6 +95,40 @@ export const applyCredit = async (
   return { amountApplied, remainingTotal: requestedAmount - amountApplied, transactionId: txn.id };
 };
 
+/** Thrown when a removal asks for more than the customer currently holds. */
+export class InsufficientCreditError extends Error {
+  constructor(public balance: number) {
+    super(`The customer only has ₦${balance.toLocaleString()} in store credit.`);
+  }
+}
+
+/**
+ * Take back credit that should no longer be there (e.g. the refund was also paid out directly).
+ * All or nothing: the balance never goes below zero.
+ */
+export const removeCredit = async (userId: string, amount: number, reason: string): Promise<number> => {
+  const balance = await prisma.$transaction(async (tx) => {
+    const taken = await tx.user.updateMany({
+      where: { id: userId, storeCreditBalance: { gte: amount } },
+      data: { storeCreditBalance: { decrement: amount } },
+    });
+    const user = await tx.user.findUnique({ where: { id: userId }, select: { storeCreditBalance: true } });
+    const balanceAfter = user?.storeCreditBalance ?? 0;
+    if (taken.count === 0) throw new InsufficientCreditError(balanceAfter);
+    await tx.creditTransaction.create({ data: { userId, type: 'DEBIT', amount, balanceAfter, reason } });
+    return balanceAfter;
+  });
+
+  notifyUser(userId, {
+    role: 'CUSTOMER',
+    title: 'Store credit removed',
+    body: `₦${amount.toLocaleString()} in GoBuyMe credit has been removed from your account. Contact support if you have a question about this.`,
+    type: 'store_credit',
+    data: { amount },
+  }).catch(() => {});
+  return balance;
+};
+
 // What the customer sees for each ledger entry. Admin and support credits carry the staff
 // member's own wording after the prefix, which is internal: show only the kind of credit.
 const REASON_LABELS: Record<string, string> = {
@@ -113,5 +147,6 @@ export const describeCreditReason = (reason: string): string => {
   const ticket = /^Support #(\d+):/.exec(reason);
   if (ticket) return `Credit from support request #${ticket[1]}`;
   if (reason.startsWith('Admin credit:')) return 'Credit from GoBuyMe';
+  if (reason.startsWith('Admin removal:')) return 'Credit removed by GoBuyMe';
   return 'Store credit';
 };

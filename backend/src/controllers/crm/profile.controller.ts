@@ -3,7 +3,7 @@ import prisma from '../../config/db';
 import { AuthRequest } from '../../middleware/auth.middleware';
 import { catchAsync } from '../../utils/catchAsync';
 import { apiResponse } from '../../utils/apiResponse';
-import { issueCredit } from '../../services/storeCredit.service';
+import { InsufficientCreditError, issueCredit, removeCredit } from '../../services/storeCredit.service';
 import { notifyUser } from '../../services/notification.service';
 import { emailLayout, sendEmail } from '../../services/email.service';
 import { logCrmActivity } from '../../services/crm/activity.service';
@@ -86,6 +86,31 @@ export const issueCrmCredit = withSubject(async (req, res) => {
   });
 
   return apiResponse.success(res, 'Credit issued.', { amount: rounded });
+});
+
+// POST /admin/crm/profiles/:userId/credit/remove  { amount, reason }
+export const removeCrmCredit = withSubject(async (req, res) => {
+  const subject = await findCrmSubject(req.params.userId);
+  // Kobo precision, not whole naira: the whole balance must be removable.
+  const amount = Math.round(Number(req.body?.amount) * 100) / 100;
+  const reason = String(req.body?.reason ?? '').trim();
+
+  if (!Number.isFinite(amount) || amount <= 0) return apiResponse.error(res, 'Amount must be a positive number.', 400);
+  if (reason.length < 3) return apiResponse.error(res, 'A reason is required.', 400);
+
+  let balance: number;
+  try {
+    balance = await removeCredit(subject.id, amount, `Admin removal: ${reason}`);
+  } catch (err) {
+    if (err instanceof InsufficientCreditError) return apiResponse.error(res, err.message, 409);
+    throw err;
+  }
+  await logCrmActivity({
+    subjectUserId: subject.id, actorId: req.user!.userId, type: 'CREDIT_REMOVED',
+    title: `Removed ₦${amount.toLocaleString()} store credit`, meta: { amount, reason },
+  });
+
+  return apiResponse.success(res, 'Credit removed.', { amount, balance });
 });
 
 // PATCH /admin/crm/profiles/:userId/status  { isActive, reason }

@@ -7,6 +7,7 @@ export type CrmActivityType =
   | 'TAG_ADDED'
   | 'TAG_REMOVED'
   | 'CREDIT_ISSUED'
+  | 'CREDIT_REMOVED'
   | 'ACCOUNT_SUSPENDED'
   | 'ACCOUNT_REACTIVATED'
   | 'MESSAGE_SENT'

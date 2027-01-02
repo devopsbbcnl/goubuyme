@@ -101,7 +101,7 @@ export default function CrmProfilePage() {
   const [timeline, setTimeline] = useState<TimelineItem[] | null>(null);
   const [actionError, setActionError] = useState('');
 
-  const [modal, setModal] = useState<null | 'credit' | 'message' | 'status'>(null);
+  const [modal, setModal] = useState<null | 'credit' | 'remove-credit' | 'message' | 'status'>(null);
 
   const load = useCallback(() => {
     return api.get<{ data: Profile }>(`/admin/crm/profiles/${userId}`)
@@ -223,6 +223,9 @@ export default function CrmProfilePage() {
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16, paddingTop: 16, borderTop: `1px solid ${T.border}` }}>
             <button onClick={() => setModal('message')} style={btn('primary')}>Send message</button>
             <button onClick={() => setModal('credit')} style={btn('outline')}>Issue store credit</button>
+            {user?.role === 'SUPER_ADMIN' && profile.storeCreditBalance > 0 && (
+              <button onClick={() => setModal('remove-credit')} style={btn('outline')}>Remove store credit</button>
+            )}
             <button onClick={() => setModal('status')} style={btn(profile.isActive ? 'danger' : 'outline')}>
               {profile.isActive ? 'Suspend account' : 'Reactivate account'}
             </button>
@@ -261,6 +264,7 @@ export default function CrmProfilePage() {
       {tab === 'timeline' && <TimelinePanel items={timeline} />}
 
       <CreditModal open={modal === 'credit'} onClose={() => setModal(null)} profile={profile} onDone={load} />
+      <RemoveCreditModal open={modal === 'remove-credit'} onClose={() => setModal(null)} profile={profile} onDone={load} />
       <MessageModal open={modal === 'message'} onClose={() => setModal(null)} profile={profile} onDone={load} />
       <StatusModal open={modal === 'status'} onClose={() => setModal(null)} profile={profile} onDone={load} />
     </div>
@@ -711,6 +715,26 @@ function CreditModal({ open, onClose, profile, onDone }: { open: boolean; onClos
         <input type="number" min={1} max={100000} value={amount} onChange={e => setAmount(e.target.value)} style={field} />
         <FieldLabel>Reason (shown in the credit ledger)</FieldLabel>
         <input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Compensation for late delivery" style={field} />
+      </ModalBody>
+    </Modal>
+  );
+}
+
+function RemoveCreditModal({ open, onClose, profile, onDone }: { open: boolean; onClose: () => void; profile: Profile; onDone: () => Promise<void> }) {
+  const field = useFieldStyle();
+  const { saving, error, submit } = useModalForm();
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  return (
+    <Modal open={open} onClose={onClose} title="Remove store credit" width={440}>
+      <ModalBody danger error={error} saving={saving} label="Remove credit" onSubmit={() => submit(
+        () => api.post(`/admin/crm/profiles/${profile.id}/credit/remove`, { amount: Number(amount), reason }),
+        () => { setAmount(''); setReason(''); onClose(); onDone(); },
+      )}>
+        <FieldLabel>Amount (₦, balance {fmtNaira(profile.storeCreditBalance)})</FieldLabel>
+        <input type="number" min={0} max={profile.storeCreditBalance} value={amount} onChange={e => setAmount(e.target.value)} style={field} />
+        <FieldLabel>Reason (kept in the staff records)</FieldLabel>
+        <input value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Refunded to card for order #GBM-1234" style={field} />
       </ModalBody>
     </Modal>
   );
