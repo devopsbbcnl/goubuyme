@@ -128,6 +128,8 @@ export interface CancelledOrder {
   orderNumber: string;
   totalAmount: number;
   wasPaid: boolean;
+  /** Store credit returned to the customer by this cancellation. */
+  refund: number;
   previousStatus: OrderStatus;
   vendorId: string;
   customerUserId: string;
@@ -136,8 +138,9 @@ export interface CancelledOrder {
 }
 
 /**
- * Cancels an order: status → CANCELLED, reserved stock restored, assigned rider released, and a
- * paid order refunded as store credit. Throws OrderActionError if the order isn't in `from`.
+ * Cancels an order: status → CANCELLED, reserved stock restored, assigned rider released, and
+ * store credit returned: the whole total for a paid order, otherwise any credit spent on it at
+ * checkout (e.g. a part-credit cash order). Throws OrderActionError if the order isn't in `from`.
  * Notifications are left to the caller since the wording depends on who cancelled.
  */
 export async function cancelOrderWithRefund(input: CancelOrderInput): Promise<CancelledOrder> {
@@ -157,6 +160,8 @@ export async function cancelOrderWithRefund(input: CancelOrderInput): Promise<Ca
     }
 
     const wasPaid = order.paymentStatus === PaymentStatus.PAID;
+    // totalAmount includes any credit spent at checkout, so a paid order is covered in full.
+    const refund = wasPaid ? order.totalAmount : order.creditApplied;
     const previousStatus = await applyTransition(tx, {
       orderId: order.id,
       from: input.from,
@@ -168,7 +173,8 @@ export async function cancelOrderWithRefund(input: CancelOrderInput): Promise<Ca
       data: {
         ...input.data,
         ...(input.cancelReason !== undefined ? { cancelReason: input.cancelReason } : {}),
-        ...(wasPaid ? { paymentStatus: PaymentStatus.REFUNDED, creditIssued: { increment: order.totalAmount } } : {}),
+        ...(wasPaid ? { paymentStatus: PaymentStatus.REFUNDED } : {}),
+        ...(refund > 0 ? { creditIssued: { increment: refund } } : {}),
         ...(order.stockReserved ? { stockReserved: false } : {}),
       },
     });
@@ -191,6 +197,7 @@ export async function cancelOrderWithRefund(input: CancelOrderInput): Promise<Ca
       id: order.id,
       orderNumber: order.orderNumber,
       totalAmount: order.totalAmount,
+      refund,
       wasPaid,
       previousStatus,
       vendorId: order.vendorId,
@@ -200,9 +207,8 @@ export async function cancelOrderWithRefund(input: CancelOrderInput): Promise<Ca
     };
   });
 
-  if (result.wasPaid) {
-    issueCredit(result.customerUserId, result.totalAmount, input.creditReason, result.id).catch(() => {});
-  }
+  // issueCredit ignores a zero amount and tells the customer what was added.
+  issueCredit(result.customerUserId, result.refund, input.creditReason, result.id).catch(() => {});
   emitOrderStatus(result.id, OrderStatus.CANCELLED);
   return result;
 }
