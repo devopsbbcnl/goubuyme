@@ -9,6 +9,7 @@ import { ThemeScript } from '@/components/ui/ThemeScript';
 import { WhatsAppFab } from '@/components/ui/WhatsAppFab';
 import { AnalyticsTracker } from '@/components/AnalyticsTracker';
 import { MarketingTags } from '@/components/MarketingTags';
+import { AppDownloadBanner } from '@/components/AppDownloadBanner';
 import GoBuyMeWebMCP from '@/components/webmcp/GoBuyMeWebMCP';
 import { SITE_URL, SITE_NAME, DEFAULT_TITLE, DEFAULT_DESCRIPTION } from '@/lib/seo';
 
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ThemeScript />
       </head>
       <body>
+        <AppDownloadBanner />
         <AuthProvider>
           <StateProvider>
             <CartProvider>

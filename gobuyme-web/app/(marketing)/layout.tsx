@@ -6,6 +6,7 @@ import { TooltipProvider } from '@/marketing/components/ui/tooltip';
 import { WhatsAppFab } from '@/components/ui/WhatsAppFab';
 import { AnalyticsTracker } from '@/components/AnalyticsTracker';
 import { MarketingTags } from '@/components/MarketingTags';
+import { AppDownloadBanner } from '@/components/AppDownloadBanner';
 import { SITE_URL, SITE_NAME } from '@/lib/seo';
 
 const MARKETING_TITLE = 'GoBuyMe — Jollof, Groceries & Anything Else, Delivered in 25 Mins';
@@ -48,6 +49,7 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
   return (
     <html lang="en">
       <body>
+        <AppDownloadBanner />
         <TooltipProvider>
           {children}
           <WhatsAppFab />
